@@ -138,10 +138,17 @@ pub fn sync_tickets_from_custom_cmd(
     provider: &str,
     mapping: Option<&TicketFieldMapping>,
 ) -> Result<TicketSyncReport> {
-    let out = Command::new("sh")
-        .args(["-c", cmd_str])
-        .current_dir(repo_root)
-        .output()?;
+    let out = if cfg!(windows) {
+        Command::new("cmd")
+            .args(["/C", cmd_str])
+            .current_dir(repo_root)
+            .output()?
+    } else {
+        Command::new("sh")
+            .args(["-c", cmd_str])
+            .current_dir(repo_root)
+            .output()?
+    };
     if !out.status.success() {
         anyhow::bail!(
             "custom ticket command failed: {}",

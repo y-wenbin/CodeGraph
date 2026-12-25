@@ -68,7 +68,8 @@ struct RepoRegistryFile {
 /// Ensures two projects on the same device sharing a folder basename (e.g. `work/api` vs
 /// `personal/api`) never collide in the device registry, central store, or MCP session pool.
 pub fn compute_repo_id(canonical_root: &Path) -> String {
-    let norm = canonical_root.to_string_lossy().replace('\\', "/");
+    let raw = canonical_root.to_string_lossy().replace('\\', "/");
+    let norm = raw.strip_prefix("//?/").unwrap_or(&raw);
     let hash = blake3::hash(norm.as_bytes()).to_hex();
     hash[..16].to_string()
 }
@@ -249,14 +250,18 @@ pub fn prune_missing_repos(codegraph_home: &Path) -> Result<usize> {
 pub fn parse_file_uri(uri: &str) -> Option<PathBuf> {
     let stripped = uri.strip_prefix("file://")?;
     let decoded = percent_decode_uri(stripped);
+    let cleaned = decoded
+        .strip_prefix("//?/")
+        .or_else(|| decoded.strip_prefix(r"\\?\"))
+        .unwrap_or(&decoded);
     // Handle Windows `file:///C:/...`
-    let path_str = if decoded.len() >= 3
-        && decoded.starts_with('/')
-        && decoded.as_bytes()[2] == b':'
+    let path_str = if cleaned.len() >= 3
+        && cleaned.starts_with('/')
+        && cleaned.as_bytes()[2] == b':'
     {
-        &decoded[1..]
+        &cleaned[1..]
     } else {
-        &decoded
+        cleaned
     };
     Some(PathBuf::from(path_str))
 }

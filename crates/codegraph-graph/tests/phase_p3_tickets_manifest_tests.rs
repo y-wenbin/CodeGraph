@@ -217,15 +217,19 @@ tickets:
     .unwrap();
     assert_eq!(rep_csv.tickets_synced, 1);
 
-    // 4. Universal `custom_cmd` adapter
-    let rep_cmd = sync_tickets_from_custom_cmd(
-        repo,
-        &mut store,
-        r#"echo '[{"id":"CUSTOM-7","title":"Internal ERP sync","status":"open"}]'"#,
-        "custom",
-        None,
+    // 4. Universal `custom_cmd` adapter (cross-platform Unix sh + Windows cmd)
+    let custom_out = repo.join(".codegraph/custom_out.json");
+    std::fs::write(
+        &custom_out,
+        r#"[{"id":"CUSTOM-7","title":"Internal ERP sync","status":"open"}]"#,
     )
     .unwrap();
+    let custom_cmd = if cfg!(windows) {
+        r"type .codegraph\custom_out.json"
+    } else {
+        "cat .codegraph/custom_out.json"
+    };
+    let rep_cmd = sync_tickets_from_custom_cmd(repo, &mut store, custom_cmd, "custom", None).unwrap();
     assert_eq!(rep_cmd.tickets_synced, 1);
 
     // FTS5 locates tickets from all 3 trackers by natural language!

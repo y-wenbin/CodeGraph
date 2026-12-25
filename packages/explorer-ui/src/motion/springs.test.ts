@@ -44,7 +44,7 @@ describe("spring physics", () => {
   });
 
   it("has a stylesheet in sync with the constants", () => {
-    const css = readFileSync(new URL("./motion.css", import.meta.url), "utf8");
+    const css = readFileSync(new URL("./motion.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     expect(css).toBe(motionCss());
   });
 });

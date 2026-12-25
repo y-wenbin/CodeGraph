@@ -5,9 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { GAZE, Owl, ringsOf } from "./Owl";
 import { ART } from "./owlArt";
 
-const read = (path: string) => readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8");
+const read = (path: string) =>
+  readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const master = (theme: string) => read(`assets/brand/codegraph-${theme}.svg`);
-const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const parts = (d: string) => d.split(/(?=M)/).filter(Boolean);
 
 describe("the logo", () => {

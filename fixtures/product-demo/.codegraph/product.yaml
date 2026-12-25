@@ -1,0 +1,21 @@
+version: 1
+features:
+  - id: checkout-express
+    name: Express Checkout
+    owner: payments-team
+    status: active
+    description: One-click checkout from Pay Now button to orders table.
+    flags: [express_checkout]
+    tickets: [LARK-88]
+    designs:
+      - name: Checkout Framer Prototype
+        provider: framer
+        url: https://checkout-demo.framer.website/pay
+    specs:
+      - title: Checkout RFC-007
+        url: docs/rfcs/checkout.md
+    selectors:
+      paths: ["web/CheckoutPage.tsx", "api/orders.ts"]
+      routes: ["POST /api/orders"]
+      ui_testids: ["pay-now-btn"]
+      symbols: ["CheckoutPage", "saveOrderRecord"]

@@ -1,0 +1,19 @@
+{
+  "code": 0,
+  "data": {
+    "items": [
+      {
+        "fields": {
+          "Ticket ID": "LARK-88",
+          "Title": "One-click Pay Now button idempotency",
+          "Status": "In Progress",
+          "Priority": "P0",
+          "Epic": "Checkout v2",
+          "Link": { "link": "https://company.larksuite.com/base/app1?record=rec88" },
+          "Acceptance Criteria": "Clicking Pay Now persists order idempotently and publishes order.created",
+          "Features": "checkout-express"
+        }
+      }
+    ]
+  }
+}

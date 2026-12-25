@@ -244,7 +244,17 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         .is_empty());
 
     // 3. Switch active root dynamically via `roots/set` using file:// URI
-    let personal_uri = format!("file://{}", personal_api.canonicalize().unwrap().display());
+    let canon_personal = personal_api
+        .canonicalize()
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    let clean_personal = canon_personal.strip_prefix("//?/").unwrap_or(&canon_personal);
+    let personal_uri = if clean_personal.starts_with('/') {
+        format!("file://{clean_personal}")
+    } else {
+        format!("file:///{clean_personal}")
+    };
     let sw = session
         .handle_request(&json!({
             "jsonrpc": "2.0",

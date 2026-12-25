@@ -1,0 +1,17 @@
+tickets:
+  diff_hunk_commits: 200
+  field_mappings:
+    lark_bitable:
+      id: "fields.Ticket ID"
+      title: "fields.Title"
+      status: "fields.Status"
+      priority: "fields.Priority"
+      epic: "fields.Epic"
+      url: "fields.Link.link"
+      acceptance_criteria: "fields.Acceptance Criteria"
+      linked_features: "fields.Features"
+designs:
+  prototype_dirs: ["prototypes"]
+  custom_url_patterns:
+    - provider: framer
+      host_contains: "framer."

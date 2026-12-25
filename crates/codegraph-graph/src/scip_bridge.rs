@@ -73,8 +73,9 @@ pub fn detect_available_scip_indexers() -> Vec<String> {
         "gopls",
     ];
     let mut found = Vec::new();
+    let probe = if cfg!(windows) { "where" } else { "which" };
     for bin in candidates {
-        if Command::new("which")
+        if Command::new(probe)
             .arg(bin)
             .output()
             .map(|o| o.status.success())
