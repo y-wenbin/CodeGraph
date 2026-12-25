@@ -9,7 +9,7 @@
       "name": "codegraph",
       "source": "./",
       "description": "Local adaptive codebase and product knowledge graph for AI coding agents and humans. Implemented using SQLite + WAL + FTS5",
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ]
 }

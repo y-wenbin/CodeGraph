@@ -5,28 +5,36 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  frontend-and-checks:
+    name: Frontend, Manifests & Launcher
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10
+          version: 12
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: packages/explorer-ui/pnpm-lock.yaml
 
       - name: Verify harness manifests & skills sync
         run: python3 scripts/sync_harness_manifests.py --check
+        shell: bash
+
+      - name: Test npm CLI launcher
+        run: npm --prefix packages/npm-cli test
         shell: bash
 
       - name: Build & test Explorer UI (embeds into Rust binary)
@@ -36,7 +44,42 @@ jobs:
           pnpm --dir packages/explorer-ui build
         shell: bash
 
-      - name: Run Rust test suite (Phases 0-6, P1-P5, D1-D5)
+      - name: Upload built Explorer UI bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: explorer-ui-dist
+          path: packages/explorer-ui/dist
+          retention-days: 1
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    needs: frontend-and-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download built Explorer UI bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: explorer-ui-dist
+          path: packages/explorer-ui/dist
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Run Clippy lint gate
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+        shell: bash
+
+      - name: Run Rust test suite and release build
         run: |
           cargo test --workspace
           cargo build --release

@@ -6,10 +6,50 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  build-ui:
+    name: Build & Verify Explorer UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: packages/explorer-ui/pnpm-lock.yaml
+
+      - name: Verify harness manifests & skills sync
+        run: python3 scripts/sync_harness_manifests.py --check
+        shell: bash
+
+      - name: Test npm CLI launcher
+        run: npm --prefix packages/npm-cli test
+        shell: bash
+
+      - name: Build & test Explorer UI for compile-time embedding
+        run: |
+          pnpm --dir packages/explorer-ui install --frozen-lockfile
+          pnpm --dir packages/explorer-ui test
+          pnpm --dir packages/explorer-ui build
+        shell: bash
+
+      - name: Upload built Explorer UI bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: explorer-ui-dist
+          path: packages/explorer-ui/dist
+          retention-days: 1
+
   build:
+    name: Build (${{ matrix.target }})
+    needs: build-ui
     strategy:
       fail-fast: false
       matrix:
@@ -18,7 +58,7 @@ jobs:
             target: aarch64-apple-darwin
             ext: tar.gz
             bin: codegraph
-          - os: macos-13
+          - os: macos-latest
             target: x86_64-apple-darwin
             ext: tar.gz
             bin: codegraph
@@ -40,25 +80,21 @@ jobs:
             bin: codegraph.exe
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: Download built Explorer UI bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: explorer-ui-dist
+          path: packages/explorer-ui/dist
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      - uses: pnpm/action-setup@v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Build Explorer UI for compile-time embedding
-        run: |
-          pnpm --dir packages/explorer-ui install --frozen-lockfile
-          pnpm --dir packages/explorer-ui build
-        shell: bash
+          key: ${{ matrix.target }}
 
       - name: Build release binary
         run: cargo build --release --target ${{ matrix.target }} -p codegraph-cli
@@ -81,23 +117,28 @@ jobs:
           "$hash  codegraph-${{ matrix.target }}.zip" | Out-File -Encoding ascii codegraph-${{ matrix.target }}.zip.sha256
         shell: pwsh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
           path: |
             codegraph-${{ matrix.target }}.${{ matrix.ext }}
             codegraph-${{ matrix.target }}.${{ matrix.ext }}.sha256
+          retention-days: 7
 
   publish:
+    name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
+          pattern: release-*
           path: artifacts
           merge-multiple: true
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           generate_release_notes: true
           files: artifacts/*

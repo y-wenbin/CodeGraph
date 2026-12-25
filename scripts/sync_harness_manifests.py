@@ -101,6 +101,7 @@ def main() -> int:
         "plugins/antigravity/plugin.json",
         "plugins/codex/plugin.json",
         "packages/npm-cli/package.json",
+        "packages/explorer-ui/package.json",
     ]:
         p = ROOT / rel
         if not p.exists():
@@ -115,6 +116,16 @@ def main() -> int:
             prompts = data.get("suggestedPrompts", [])
             if len(prompts) > 3:
                 drifts.append(f"plugins/antigravity/plugin.json has >3 suggestedPrompts ({len(prompts)})")
+
+    marketplace = ROOT / ".claude-plugin/marketplace.json"
+    if marketplace.exists():
+        mdata = json.loads(marketplace.read_text(encoding="utf-8"))
+        for entry in mdata.get("plugins", []):
+            if entry.get("version") != version:
+                drifts.append(
+                    f"version mismatch in .claude-plugin/marketplace.json ({entry.get('name')}): "
+                    f"{entry.get('version')} != {version}"
+                )
 
     if drifts:
         for d in drifts:

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.1] - 2026-12-26
+
+### Changed
+- **CI & Release pipelines modernized for Node 24 runners.** Upgraded `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`, `actions/download-artifact`, `pnpm/action-setup`, and `softprops/action-gh-release` to Node 24-native major releases (with SHA-pinned third-party actions) and moved the Explorer UI CI/release Node toolchain from EOL Node 20 to Node 24 LTS.
+- **Single-build Explorer UI fan-out & caching.** Both CI and Release workflows now build `packages/explorer-ui/dist` once on `ubuntu-latest` and fan the identical static bundle out to every Rust target job, paired with `pnpm` store caching and `Swatinem/rust-cache@v2`.
+- **Replaced retired `macos-13` release runner.** Switched the `x86_64-apple-darwin` release build in `.github/workflows/release.yml` to cross-compile cleanly on `macos-latest` (`rustup target add x86_64-apple-darwin`), avoiding the retired `macos-13` image and future Intel runner deprecation.
+- **Aligned workspace & manifest versioning.** Extended `scripts/sync_harness_manifests.py` to also check `packages/explorer-ui/package.json` and `.claude-plugin/marketplace.json`, aligned `@types/node` to `^24` with `"engines": { "node": ">=22" }` on Explorer UI, and updated all manifests to `0.1.1`.
+
+### Added
+- **Automated dependency hygiene & CI gates.** Added `.github/dependabot.yml` (GitHub Actions, Cargo, and npm), CI `concurrency` cancellation + least-privilege `permissions`, a Linux `cargo clippy --workspace --all-targets -- -D warnings` check, and a `packages/npm-cli` launcher test suite (`npm test`).
+
 ## [0.1.0] - 2026-12-25
 
 ### Changed

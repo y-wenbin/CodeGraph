@@ -1,7 +1,7 @@
 {
   "name": "codegraph",
   "displayName": "CodeGraph",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local adaptive codebase and product knowledge graph for AI coding agents and humans. Implemented using SQLite + WAL + FTS5 with zero-staleness MCP tools, multi-repo isolation, blast-radius analysis, and UX-to-DB tracing.",
   "author": {
     "name": "y-wenbin",
