@@ -10,7 +10,7 @@ use codegraph_parser::{discover_source_files, index_repository, sync_dirty_files
 use codegraph_store::GraphStore;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -39,20 +39,48 @@ fn http_call(addr: SocketAddr, method: &str, path: &str, body: Option<&str>) -> 
     stream.write_all(req.as_bytes()).unwrap();
     stream.flush().unwrap();
 
-    let mut raw = String::new();
-    stream.read_to_string(&mut raw).unwrap();
-    let (head, body_str) = raw.split_once("\r\n\r\n").expect("missing HTTP separator");
+    let mut reader = BufReader::new(&mut stream);
+    let mut head = String::new();
+    let mut content_len: Option<usize> = None;
+    loop {
+        let mut hline = String::new();
+        if reader.read_line(&mut hline).unwrap() == 0 {
+            break;
+        }
+        let trimmed = hline.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            if k.eq_ignore_ascii_case("content-length") {
+                content_len = v.trim().parse::<usize>().ok();
+            }
+        }
+        head.push_str(&hline);
+    }
+
     let status = head
         .lines()
         .next()
-        .unwrap()
+        .expect("missing HTTP status line")
         .split_whitespace()
         .nth(1)
         .unwrap()
         .parse::<u16>()
         .unwrap();
-    let val: Value = serde_json::from_str(body_str).unwrap_or_else(|_| json!({ "raw": body_str }));
-    (status, head.to_string(), val)
+
+    let body_bytes = if let Some(len) = content_len {
+        let mut buf = vec![0u8; len];
+        reader.read_exact(&mut buf).unwrap();
+        buf
+    } else {
+        let mut buf = Vec::new();
+        reader.read_to_end(&mut buf).unwrap();
+        buf
+    };
+    let body_str = String::from_utf8_lossy(&body_bytes);
+    let val: Value = serde_json::from_str(&body_str).unwrap_or_else(|_| json!({ "raw": body_str }));
+    (status, head, val)
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> String {

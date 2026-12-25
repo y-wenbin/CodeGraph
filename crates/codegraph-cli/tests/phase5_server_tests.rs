@@ -36,19 +36,44 @@ fn http_request(addr: SocketAddr, method: &str, path: &str, body: Option<&str>) 
     stream.write_all(req.as_bytes()).unwrap();
     stream.flush().unwrap();
 
-    let mut raw = String::new();
-    stream.read_to_string(&mut raw).unwrap();
-    let (head, body_str) = raw.split_once("\r\n\r\n").expect("missing HTTP body");
-    let status = head
-        .lines()
-        .next()
-        .unwrap()
+    let mut reader = BufReader::new(&mut stream);
+    let mut status_line = String::new();
+    reader.read_line(&mut status_line).unwrap();
+    let status = status_line
         .split_whitespace()
         .nth(1)
-        .unwrap()
+        .expect("missing HTTP status line")
         .parse::<u16>()
         .unwrap();
-    let val: Value = serde_json::from_str(body_str).unwrap_or_else(|_| json!({ "raw": body_str }));
+
+    let mut content_len: Option<usize> = None;
+    loop {
+        let mut hline = String::new();
+        if reader.read_line(&mut hline).unwrap() == 0 {
+            break;
+        }
+        let trimmed = hline.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            if k.eq_ignore_ascii_case("content-length") {
+                content_len = v.trim().parse::<usize>().ok();
+            }
+        }
+    }
+
+    let body_bytes = if let Some(len) = content_len {
+        let mut buf = vec![0u8; len];
+        reader.read_exact(&mut buf).unwrap();
+        buf
+    } else {
+        let mut buf = Vec::new();
+        reader.read_to_end(&mut buf).unwrap();
+        buf
+    };
+    let body_str = String::from_utf8_lossy(&body_bytes);
+    let val: Value = serde_json::from_str(&body_str).unwrap_or_else(|_| json!({ "raw": body_str }));
     (status, val)
 }
 
@@ -452,6 +477,59 @@ fn phase5a_forward_live_edit_sse_and_annotation_roundtrip() {
         std::thread::sleep(Duration::from_millis(150));
     }
     assert!(found, "live-edited symbol should appear via /api/locate after watcher reindex");
+
+    handle.shutdown();
+}
+
+#[test]
+fn regression_windows_graceful_tcp_shutdown_under_rapid_eof_reads() {
+    let dir = tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/lib.rs"), "pub fn ping() -> u32 { 42 }\n").unwrap();
+    let db_path = repo.join(".codegraph/graph.db");
+    {
+        let mut store = GraphStore::open(&db_path).unwrap();
+        index_repository(&repo, &mut store, false).unwrap();
+    }
+
+    let handle = spawn_ephemeral_server(ServerConfig {
+        repo_root: repo,
+        db_path,
+        ui_dist_dir: None,
+        watch_interval_ms: 2000,
+    })
+    .unwrap();
+
+    // Exercise raw `read_to_string` (reading until server FIN) across rapid sequential
+    // and concurrent requests to guarantee zero WSAECONNRESET (10054) on Windows.
+    let addr = handle.addr;
+    let workers: Vec<_> = (0..4)
+        .map(|_| {
+            std::thread::spawn(move || {
+                for _ in 0..10 {
+                    let mut stream = TcpStream::connect(addr).expect("connect failed");
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(5)))
+                        .unwrap();
+                    stream
+                        .write_all(
+                            b"GET /api/stats HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        )
+                        .unwrap();
+                    stream.flush().unwrap();
+                    let mut raw = String::new();
+                    stream
+                        .read_to_string(&mut raw)
+                        .expect("server must close TCP gracefully with FIN, never RST");
+                    assert!(raw.starts_with("HTTP/1.1 200 OK"), "unexpected response: {raw}");
+                }
+            })
+        })
+        .collect();
+    for w in workers {
+        w.join().unwrap();
+    }
 
     handle.shutdown();
 }

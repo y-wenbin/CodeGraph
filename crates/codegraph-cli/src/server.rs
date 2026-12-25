@@ -16,7 +16,7 @@ use codegraph_store::{unix_now, Annotation, GraphStore, NodeKind};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -171,48 +171,58 @@ fn handle_connection(
     graph_cache: &GraphCache,
 ) -> Result<()> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut reader = BufReader::new(stream.try_clone()?);
 
-    let mut req_line = String::new();
-    if reader.read_line(&mut req_line)? == 0 {
-        return Ok(());
-    }
-    let parts: Vec<&str> = req_line.split_whitespace().collect();
-    if parts.len() < 2 {
-        return write_json(&mut stream, 400, &json!({ "error": "malformed request" }));
-    }
-    let method = parts[0];
-    let target = parts[1];
+    // Scope BufReader over `&mut stream` to avoid `try_clone()` OS socket duplication
+    // races on Windows (Winsock2 WSAECONNRESET / error 10054).
+    let (method, target, body_bytes) = {
+        let mut reader = BufReader::new(&mut stream);
+        let mut req_line = String::new();
+        if reader.read_line(&mut req_line)? == 0 {
+            return Ok(());
+        }
+        let parts: Vec<&str> = req_line.split_whitespace().collect();
+        if parts.len() < 2 {
+            drop(reader);
+            let res = write_json(&mut stream, 400, &json!({ "error": "malformed request" }));
+            finish_http_connection(stream);
+            return res;
+        }
+        let method = parts[0].to_string();
+        let target = parts[1].to_string();
 
-    // Read headers
-    let mut content_len: usize = 0;
-    loop {
-        let mut hline = String::new();
-        if reader.read_line(&mut hline)? == 0 {
-            break;
-        }
-        let trimmed = hline.trim();
-        if trimmed.is_empty() {
-            break;
-        }
-        if let Some((k, v)) = trimmed.split_once(':') {
-            if k.eq_ignore_ascii_case("content-length") {
-                content_len = v.trim().parse::<usize>().unwrap_or(0);
+        // Read headers
+        let mut content_len: usize = 0;
+        loop {
+            let mut hline = String::new();
+            if reader.read_line(&mut hline)? == 0 {
+                break;
+            }
+            let trimmed = hline.trim();
+            if trimmed.is_empty() {
+                break;
+            }
+            if let Some((k, v)) = trimmed.split_once(':') {
+                if k.eq_ignore_ascii_case("content-length") {
+                    content_len = v.trim().parse::<usize>().unwrap_or(0);
+                }
             }
         }
-    }
 
-    // Read optional body (capped at 1 MiB)
-    let mut body_bytes = vec![0u8; content_len.min(1_048_576)];
-    if !body_bytes.is_empty() {
-        reader.read_exact(&mut body_bytes)?;
-    }
+        // Read optional body (capped at 1 MiB)
+        let mut body_bytes = vec![0u8; content_len.min(1_048_576)];
+        if !body_bytes.is_empty() {
+            reader.read_exact(&mut body_bytes)?;
+        }
+        (method, target, body_bytes)
+    };
 
     if method == "OPTIONS" {
-        return write_raw(&mut stream, 204, "text/plain", b"");
+        let res = write_raw(&mut stream, 204, "text/plain", b"");
+        finish_http_connection(stream);
+        return res;
     }
 
-    let (path, query_str) = target.split_once('?').unwrap_or((target, ""));
+    let (path, query_str) = target.split_once('?').unwrap_or((target.as_str(), ""));
     let params = parse_query(query_str);
 
     // Server-Sent Events endpoint
@@ -220,65 +230,82 @@ fn handle_connection(
         return handle_sse(stream, shutdown, revision);
     }
 
-    // Fast cached byte path for GET /api/graph (keyed by repo_id + revision)
-    if method == "GET" && path == "/api/graph" {
+    let res = if method == "GET" && path == "/api/graph" {
+        // Fast cached byte path for GET /api/graph (keyed by repo_id + revision)
         let (_, db_path, repo_id) = resolve_active_repo(&params, cfg);
         let rev = revision.load(Ordering::SeqCst);
         let cache_key = (repo_id, rev);
-        if let Ok(guard) = graph_cache.lock() {
-            if let Some(cached) = guard.get(&cache_key) {
-                return write_raw(&mut stream, 200, "application/json; charset=utf-8", cached);
+        let cached_bytes = graph_cache
+            .lock()
+            .ok()
+            .and_then(|guard| guard.get(&cache_key).cloned());
+        if let Some(cached) = cached_bytes {
+            write_raw(&mut stream, 200, "application/json; charset=utf-8", &cached)
+        } else {
+            let result = (|| -> Result<Vec<u8>> {
+                let store = GraphStore::open(&db_path)?;
+                let fg = full_graph(&store)?;
+                Ok(serde_json::to_vec(&fg)?)
+            })();
+            match result {
+                Ok(bytes) => {
+                    if let Ok(mut guard) = graph_cache.lock() {
+                        if guard.len() >= 8 {
+                            guard.clear();
+                        }
+                        guard.insert(cache_key, bytes.clone());
+                    }
+                    write_raw(&mut stream, 200, "application/json; charset=utf-8", &bytes)
+                }
+                Err(e) => write_json(&mut stream, 400, &json!({ "error": e.to_string() })),
             }
         }
-        let result = (|| -> Result<Vec<u8>> {
-            let store = GraphStore::open(&db_path)?;
-            let fg = full_graph(&store)?;
-            Ok(serde_json::to_vec(&fg)?)
-        })();
-        return match result {
-            Ok(bytes) => {
-                if let Ok(mut guard) = graph_cache.lock() {
-                    if guard.len() >= 8 {
-                        guard.clear();
-                    }
-                    guard.insert(cache_key, bytes.clone());
-                }
-                write_raw(&mut stream, 200, "application/json; charset=utf-8", &bytes)
-            }
-            Err(e) => write_json(&mut stream, 400, &json!({ "error": e.to_string() })),
-        };
-    }
-
-    // Offline single-file HTML export download endpoint
-    if method == "GET" && path == "/api/export/html" {
+    } else if method == "GET" && path == "/api/export/html" {
+        // Offline single-file HTML export download endpoint
         let (repo_root, db_path, _) = resolve_active_repo(&params, cfg);
         let title = repo_root
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("codegraph");
-        return match GraphStore::open(&db_path).and_then(|s| render_offline_html(&s, title)) {
+        match GraphStore::open(&db_path).and_then(|s| render_offline_html(&s, title)) {
             Ok(html) => {
                 let filename = format!("{title}-codegraph.html");
                 let header = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Disposition: attachment; filename=\"{filename}\"\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
                     html.len()
                 );
-                stream.write_all(header.as_bytes())?;
-                stream.write_all(html.as_bytes())?;
+                let mut payload = Vec::with_capacity(header.len() + html.len());
+                payload.extend_from_slice(header.as_bytes());
+                payload.extend_from_slice(html.as_bytes());
+                stream.write_all(&payload)?;
                 stream.flush()?;
                 Ok(())
             }
             Err(e) => write_json(&mut stream, 400, &json!({ "error": e.to_string() })),
-        };
-    }
-
-    if path.starts_with("/api/") {
-        match dispatch_api(method, path, &params, &body_bytes, cfg, revision, graph_cache) {
+        }
+    } else if path.starts_with("/api/") {
+        match dispatch_api(&method, path, &params, &body_bytes, cfg, revision, graph_cache) {
             Ok((status, val)) => write_json(&mut stream, status, &val),
             Err(e) => write_json(&mut stream, 400, &json!({ "error": e.to_string() })),
         }
     } else {
         serve_static(&mut stream, path, cfg.ui_dist_dir.as_deref())
+    };
+
+    finish_http_connection(stream);
+    res
+}
+
+/// Performs an RFC 9112 / Winsock2 graceful TCP half-close so Windows clients
+/// never receive a spurious `WSAECONNRESET` (error 10054) while draining responses.
+fn finish_http_connection(mut stream: TcpStream) {
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+    let mut drain = [0u8; 64];
+    while let Ok(n) = stream.read(&mut drain) {
+        if n == 0 {
+            break;
+        }
     }
 }
 
@@ -315,6 +342,7 @@ fn handle_sse(
             }
         }
     }
+    let _ = stream.shutdown(Shutdown::Write);
     Ok(())
 }
 
@@ -818,8 +846,10 @@ fn write_raw_with_cache(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\n{cache_line}Content-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nConnection: close\r\n\r\n",
         body.len()
     );
-    stream.write_all(header.as_bytes())?;
-    stream.write_all(body)?;
+    let mut payload = Vec::with_capacity(header.len() + body.len());
+    payload.extend_from_slice(header.as_bytes());
+    payload.extend_from_slice(body);
+    stream.write_all(&payload)?;
     stream.flush()?;
     Ok(())
 }

@@ -15,7 +15,7 @@ use codegraph_store::{unix_now, Annotation, GraphStore, NodeKind};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1079,49 +1079,57 @@ fn mcp_http_loop(
 
 fn handle_mcp_http_conn(mut stream: TcpStream, session: &Arc<Mutex<McpSession>>) -> Result<()> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut req_line = String::new();
-    if reader.read_line(&mut req_line)? == 0 {
-        return Ok(());
-    }
-    let parts: Vec<&str> = req_line.split_whitespace().collect();
-    if parts.len() < 2 {
-        return write_http_json(&mut stream, 400, &json!({ "error": "malformed request" }));
-    }
-    let method = parts[0];
-    let path = parts[1].split('?').next().unwrap_or(parts[1]);
 
-    let mut content_len: usize = 0;
-    loop {
-        let mut hline = String::new();
-        if reader.read_line(&mut hline)? == 0 {
-            break;
+    // Scope BufReader over `&mut stream` to avoid `try_clone()` socket duplication
+    // races on Windows (Winsock2 WSAECONNRESET / error 10054).
+    let (method, path, body) = {
+        let mut reader = BufReader::new(&mut stream);
+        let mut req_line = String::new();
+        if reader.read_line(&mut req_line)? == 0 {
+            return Ok(());
         }
-        let trimmed = hline.trim();
-        if trimmed.is_empty() {
-            break;
+        let parts: Vec<&str> = req_line.split_whitespace().collect();
+        if parts.len() < 2 {
+            drop(reader);
+            let res = write_http_json(&mut stream, 400, &json!({ "error": "malformed request" }));
+            finish_mcp_http_connection(stream);
+            return res;
         }
-        if let Some((k, v)) = trimmed.split_once(':') {
-            if k.eq_ignore_ascii_case("content-length") {
-                content_len = v.trim().parse::<usize>().unwrap_or(0);
+        let method = parts[0].to_string();
+        let path = parts[1].split('?').next().unwrap_or(parts[1]).to_string();
+
+        let mut content_len: usize = 0;
+        loop {
+            let mut hline = String::new();
+            if reader.read_line(&mut hline)? == 0 {
+                break;
+            }
+            let trimmed = hline.trim();
+            if trimmed.is_empty() {
+                break;
+            }
+            if let Some((k, v)) = trimmed.split_once(':') {
+                if k.eq_ignore_ascii_case("content-length") {
+                    content_len = v.trim().parse::<usize>().unwrap_or(0);
+                }
             }
         }
-    }
-    let mut body = vec![0u8; content_len.min(2 * 1024 * 1024)];
-    if !body.is_empty() {
-        reader.read_exact(&mut body)?;
-    }
+        let mut body = vec![0u8; content_len.min(2 * 1024 * 1024)];
+        if !body.is_empty() {
+            reader.read_exact(&mut body)?;
+        }
+        (method, path, body)
+    };
 
-    if method == "OPTIONS" {
+    let res = if method == "OPTIONS" {
         let resp = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nConnection: close\r\n\r\n";
         stream.write_all(resp.as_bytes())?;
-        return Ok(());
-    }
-
-    if method == "GET" && (path == "/mcp/health" || path == "/health") {
+        stream.flush()?;
+        Ok(())
+    } else if method == "GET" && (path == "/mcp/health" || path == "/health") {
         let guard = session.lock().map_err(|_| anyhow::anyhow!("session lock poisoned"))?;
         let repos = list_registered_repos(&guard.codegraph_home);
-        return write_http_json(
+        write_http_json(
             &mut stream,
             200,
             &json!({
@@ -1132,35 +1140,47 @@ fn handle_mcp_http_conn(mut stream: TcpStream, session: &Arc<Mutex<McpSession>>)
                 "active_repo": repo_context_json(&guard.active_repo),
                 "registered_repos_count": repos.len()
             }),
-        );
-    }
-
-    if method == "POST" && (path == "/mcp" || path == "/") {
-        let rpc: Value = match serde_json::from_slice(&body) {
-            Ok(v) => v,
-            Err(e) => {
-                return write_http_json(
-                    &mut stream,
-                    400,
-                    &json!({
-                        "jsonrpc": "2.0",
-                        "id": Value::Null,
-                        "error": { "code": -32700, "message": format!("parse error: {e}") }
-                    }),
-                );
+        )
+    } else if method == "POST" && (path == "/mcp" || path == "/") {
+        match serde_json::from_slice::<Value>(&body) {
+            Ok(rpc) => {
+                let mut guard = session.lock().map_err(|_| anyhow::anyhow!("session lock poisoned"))?;
+                match guard.handle_request(&rpc) {
+                    Some(resp) => write_http_json(&mut stream, 200, &resp),
+                    None => {
+                        let resp = "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+                        stream.write_all(resp.as_bytes())?;
+                        stream.flush()?;
+                        Ok(())
+                    }
+                }
             }
-        };
-        let mut guard = session.lock().map_err(|_| anyhow::anyhow!("session lock poisoned"))?;
-        match guard.handle_request(&rpc) {
-            Some(resp) => write_http_json(&mut stream, 200, &resp),
-            None => {
-                let resp = "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
-                stream.write_all(resp.as_bytes())?;
-                Ok(())
-            }
+            Err(e) => write_http_json(
+                &mut stream,
+                400,
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": Value::Null,
+                    "error": { "code": -32700, "message": format!("parse error: {e}") }
+                }),
+            ),
         }
     } else {
         write_http_json(&mut stream, 404, &json!({ "error": "not found; POST /mcp or GET /mcp/health" }))
+    };
+
+    finish_mcp_http_connection(stream);
+    res
+}
+
+fn finish_mcp_http_connection(mut stream: TcpStream) {
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+    let mut drain = [0u8; 64];
+    while let Ok(n) = stream.read(&mut drain) {
+        if n == 0 {
+            break;
+        }
     }
 }
 
@@ -1176,8 +1196,10 @@ fn write_http_json(stream: &mut TcpStream, status: u16, val: &Value) -> Result<(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
         bytes.len()
     );
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(&bytes)?;
+    let mut payload = Vec::with_capacity(head.len() + bytes.len());
+    payload.extend_from_slice(head.as_bytes());
+    payload.extend_from_slice(&bytes);
+    stream.write_all(&payload)?;
     stream.flush()?;
     Ok(())
 }
