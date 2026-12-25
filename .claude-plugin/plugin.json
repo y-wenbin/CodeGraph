@@ -1,0 +1,13 @@
+{
+  "name": "codegraph",
+  "displayName": "CodeGraph",
+  "version": "0.1.0",
+  "description": "Local adaptive codebase and product knowledge graph for AI coding agents and humans. Implemented using SQLite + WAL + FTS5 with (16 languages, zero-staleness MCP, blast radius, UX tracing, multi-repo isolation).",
+  "author": {
+    "name": "y-wenbin",
+    "url": "https://github.com/y-wenbin"
+  },
+  "repository": "https://github.com/y-wenbin/CodeGraph",
+  "homepage": "https://github.com/y-wenbin/CodeGraph",
+  "license": "MIT OR Apache-2.0"
+}

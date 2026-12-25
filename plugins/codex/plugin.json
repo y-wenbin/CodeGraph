@@ -1,0 +1,17 @@
+{
+  "name": "codegraph",
+  "version": "0.1.0",
+  "description": "Local adaptive codebase and product knowledge graph for AI coding agents and humans. Implemented using SQLite + WAL + FTS5.",
+  "author": "y-wenbin",
+  "repository": "https://github.com/y-wenbin/CodeGraph",
+  "extensions": {
+    "com.openai": {
+      "mcpServers": {
+        "codegraph": {
+          "command": "codegraph",
+          "args": ["mcp"]
+        }
+      }
+    }
+  }
+}

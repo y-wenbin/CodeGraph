@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v codegraph >/dev/null 2>&1 && codegraph index --no-git >/dev/null 2>&1 || true"
+          }
+        ]
+      }
+    ]
+  }
+}

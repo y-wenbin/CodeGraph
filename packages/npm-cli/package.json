@@ -1,0 +1,20 @@
+{
+  "name": "@y-wenbin/codegraph",
+  "version": "0.1.0",
+  "description": "Zero-preinstall CLI and MCP launcher for CodeGraph (local SQLite + WAL + FTS5 codebase & product knowledge graph).",
+  "license": "MIT OR Apache-2.0",
+  "author": "y-wenbin <143581456+y-wenbin@users.noreply.github.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/y-wenbin/CodeGraph.git"
+  },
+  "bin": {
+    "codegraph": "./bin/codegraph.js"
+  },
+  "files": [
+    "bin/"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

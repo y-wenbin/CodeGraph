@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify harness manifests & skills sync
+        run: python3 scripts/sync_harness_manifests.py --check
+        shell: bash
+
+      - name: Build & test Explorer UI (embeds into Rust binary)
+        run: |
+          pnpm --dir packages/explorer-ui install --frozen-lockfile
+          pnpm --dir packages/explorer-ui test
+          pnpm --dir packages/explorer-ui build
+        shell: bash
+
+      - name: Run Rust test suite (Phases 0-6, P1-P5, D1-D5)
+        run: |
+          cargo test --workspace
+          cargo build --release
+        shell: bash

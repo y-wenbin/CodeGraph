@@ -1,0 +1,16 @@
+{
+  // Merge into ~/.config/opencode/opencode.jsonc or ./opencode.json
+  // Or run: opencode mcp add codegraph -- codegraph mcp
+  "mcp": {
+    "servers": {
+      "codegraph": {
+        "type": "local",
+        "command": ["codegraph", "mcp"],
+        "disabled": false
+      }
+    }
+  },
+  "skills": [
+    "./skills"
+  ]
+}

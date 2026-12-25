@@ -1,0 +1,24 @@
+[package]
+name = "codegraph-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "codegraph"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+blake3.workspace = true
+clap.workspace = true
+codegraph-graph = { path = "../codegraph-graph" }
+codegraph-parser = { path = "../codegraph-parser" }
+codegraph-store = { path = "../codegraph-store" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

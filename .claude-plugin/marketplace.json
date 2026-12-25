@@ -1,0 +1,15 @@
+{
+  "name": "y-wenbin-codegraph",
+  "owner": {
+    "name": "y-wenbin",
+    "url": "https://github.com/y-wenbin"
+  },
+  "plugins": [
+    {
+      "name": "codegraph",
+      "source": "./",
+      "description": "Local adaptive codebase and product knowledge graph for AI coding agents and humans. Implemented using SQLite + WAL + FTS5",
+      "version": "0.1.0"
+    }
+  ]
+}

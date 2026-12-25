@@ -1,0 +1,6 @@
+# Add to ~/.codex/config.toml (global) or .codex/config.toml (project)
+# Or run: codex mcp add codegraph -- codegraph mcp
+
+[mcp_servers.codegraph]
+command = "codegraph"
+args = ["mcp"]

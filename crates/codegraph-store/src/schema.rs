@@ -1,0 +1,189 @@
+use anyhow::Result;
+use rusqlite::Connection;
+
+pub const SCHEMA_VERSION: u32 = 3;
+
+pub fn configure_connection(conn: &Connection, is_memory: bool) -> Result<()> {
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.pragma_update(None, "busy_timeout", 5000i64)?;
+    conn.pragma_update(None, "temp_store", "MEMORY")?;
+    if !is_memory {
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+    }
+    Ok(())
+}
+
+pub fn initialize_schema(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS files (
+            path TEXT PRIMARY KEY,
+            lang TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            mtime_ns INTEGER NOT NULL DEFAULT 0,
+            loc INTEGER NOT NULL DEFAULT 0,
+            git_churn INTEGER NOT NULL DEFAULT 0,
+            last_modified_ts INTEGER NOT NULL DEFAULT 0,
+            enriched_hash TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS file_refs (
+            file_path TEXT NOT NULL,
+            ref_kind TEXT NOT NULL,
+            src_id TEXT NOT NULL,
+            target_name TEXT NOT NULL,
+            extra TEXT NOT NULL DEFAULT '',
+            line INTEGER NOT NULL DEFAULT 0,
+            flags INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_file_refs_file ON file_refs(file_path);
+        CREATE INDEX IF NOT EXISTS idx_file_refs_kind ON file_refs(ref_kind);
+
+        CREATE TABLE IF NOT EXISTS communities (
+            id TEXT PRIMARY KEY,
+            parent_id TEXT,
+            level INTEGER NOT NULL DEFAULT 0,
+            name TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            cohesion REAL NOT NULL DEFAULT 0.0,
+            node_count INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS nodes (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            qualified_name TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            start_line INTEGER NOT NULL DEFAULT 0,
+            end_line INTEGER NOT NULL DEFAULT 0,
+            signature TEXT NOT NULL DEFAULT '',
+            docstring TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
+            content_hash TEXT NOT NULL DEFAULT '',
+            community_id TEXT,
+            metrics_json TEXT NOT NULL DEFAULT '{}'
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_nodes_file ON nodes(file_path);
+        CREATE INDEX IF NOT EXISTS idx_nodes_name ON nodes(name);
+        CREATE INDEX IF NOT EXISTS idx_nodes_kind ON nodes(kind);
+        CREATE INDEX IF NOT EXISTS idx_nodes_community ON nodes(community_id);
+
+        CREATE TABLE IF NOT EXISTS edges (
+            src_id TEXT NOT NULL,
+            dst_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            provenance TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 1.0,
+            line INTEGER NOT NULL DEFAULT 0,
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            PRIMARY KEY (src_id, dst_id, kind, line)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_edges_src_kind ON edges(src_id, kind);
+        CREATE INDEX IF NOT EXISTS idx_edges_dst_kind ON edges(dst_id, kind);
+        CREATE INDEX IF NOT EXISTS idx_edges_provenance ON edges(provenance);
+
+        CREATE TABLE IF NOT EXISTS snapshots (
+            name TEXT PRIMARY KEY,
+            git_head TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS snapshot_edges (
+            snapshot_name TEXT NOT NULL,
+            src_id TEXT NOT NULL,
+            dst_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            provenance TEXT NOT NULL,
+            PRIMARY KEY (snapshot_name, src_id, dst_id, kind),
+            FOREIGN KEY (snapshot_name) REFERENCES snapshots(name) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS annotations (
+            id TEXT PRIMARY KEY,
+            target_id TEXT NOT NULL,
+            author TEXT NOT NULL DEFAULT 'human',
+            kind TEXT NOT NULL DEFAULT 'note',
+            body TEXT NOT NULL,
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_annotations_target ON annotations(target_id);
+
+        CREATE TABLE IF NOT EXISTS external_links (
+            id TEXT PRIMARY KEY,
+            node_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            external_id TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT '',
+            priority TEXT NOT NULL DEFAULT '',
+            epic TEXT NOT NULL DEFAULT '',
+            url TEXT NOT NULL DEFAULT '',
+            metadata_json TEXT NOT NULL DEFAULT '{}',
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_ext_node ON external_links(node_id);
+        CREATE INDEX IF NOT EXISTS idx_ext_provider_id ON external_links(provider, external_id);
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS nodes_fts USING fts5(
+            id UNINDEXED,
+            name,
+            qualified_name,
+            signature,
+            docstring,
+            summary,
+            file_path,
+            tokenize = "unicode61 tokenchars '_.'"
+        );
+
+        CREATE TRIGGER IF NOT EXISTS nodes_ai AFTER INSERT ON nodes BEGIN
+            INSERT INTO nodes_fts(rowid, id, name, qualified_name, signature, docstring, summary, file_path)
+            VALUES (new.rowid, new.id, new.name, new.qualified_name, new.signature, new.docstring, new.summary, new.file_path);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS nodes_ad AFTER DELETE ON nodes BEGIN
+            DELETE FROM nodes_fts WHERE rowid = old.rowid;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS nodes_au AFTER UPDATE ON nodes BEGIN
+            DELETE FROM nodes_fts WHERE rowid = old.rowid;
+            INSERT INTO nodes_fts(rowid, id, name, qualified_name, signature, docstring, summary, file_path)
+            VALUES (new.rowid, new.id, new.name, new.qualified_name, new.signature, new.docstring, new.summary, new.file_path);
+        END;
+        "#,
+    )?;
+
+    // Additive v2 -> v3 migration: add `enriched_hash` to pre-existing `files` tables.
+    let mut has_enriched_hash = false;
+    {
+        let mut stmt = conn.prepare("PRAGMA table_info(files)")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let col_name: String = row.get(1)?;
+            if col_name == "enriched_hash" {
+                has_enriched_hash = true;
+                break;
+            }
+        }
+    }
+    if !has_enriched_hash {
+        conn.execute(
+            "ALTER TABLE files ADD COLUMN enriched_hash TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+
+    conn.execute(
+        "INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?1)",
+        [SCHEMA_VERSION.to_string()],
+    )?;
+    Ok(())
+}

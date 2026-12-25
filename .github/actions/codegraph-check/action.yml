@@ -1,0 +1,34 @@
+name: "CodeGraph Architecture & Policy Check"
+description: "Indexes the repository with CodeGraph, enforces .codegraph/policy.yaml architecture gates, and optionally publishes a PR Architecture Walkthrough."
+inputs:
+  policy:
+    description: "Path to CodeGraph policy YAML (default: .codegraph/policy.yaml)"
+    required: false
+    default: ".codegraph/policy.yaml"
+  base_ref:
+    description: "Optional git base ref for PR Architecture Walkthrough (e.g. origin/main)"
+    required: false
+    default: ""
+  codegraph_bin:
+    description: "Path to codegraph binary (defaults to `codegraph` on PATH)"
+    required: false
+    default: "codegraph"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Index repository with CodeGraph
+      shell: bash
+      run: |
+        "${{ inputs.codegraph_bin }}" index --compact
+
+    - name: Run CodeGraph CI policy gate
+      shell: bash
+      run: |
+        "${{ inputs.codegraph_bin }}" check --policy "${{ inputs.policy }}"
+
+    - name: Publish PR Architecture Walkthrough (optional)
+      if: ${{ inputs.base_ref != '' }}
+      shell: bash
+      run: |
+        "${{ inputs.codegraph_bin }}" pr-walkthrough --base "${{ inputs.base_ref }}" --format md >> "$GITHUB_STEP_SUMMARY"

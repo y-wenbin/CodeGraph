@@ -1,0 +1,18 @@
+{
+  "name": "codegraph",
+  "displayName": "CodeGraph",
+  "version": "0.1.0",
+  "description": "Local adaptive codebase and product knowledge graph for AI coding agents and humans. Implemented using SQLite + WAL + FTS5 with zero-staleness MCP tools, multi-repo isolation, blast-radius analysis, and UX-to-DB tracing.",
+  "author": {
+    "name": "y-wenbin",
+    "url": "https://github.com/y-wenbin"
+  },
+  "homepage": "https://github.com/y-wenbin/CodeGraph",
+  "repository": "https://github.com/y-wenbin/CodeGraph",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Orient me in this codebase using CodeGraph capabilities and arch_map",
+    "Run impact_analysis and build a safe edit context_pack for our core service",
+    "Trace end-to-end UX flows, linked prototypes, and design drift in this project"
+  ]
+}

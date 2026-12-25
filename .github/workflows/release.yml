@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            ext: tar.gz
+            bin: codegraph
+          - os: macos-13
+            target: x86_64-apple-darwin
+            ext: tar.gz
+            bin: codegraph
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
+            bin: codegraph
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: tar.gz
+            bin: codegraph
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: zip
+            bin: codegraph.exe
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            ext: zip
+            bin: codegraph.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build Explorer UI for compile-time embedding
+        run: |
+          pnpm --dir packages/explorer-ui install --frozen-lockfile
+          pnpm --dir packages/explorer-ui build
+        shell: bash
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }} -p codegraph-cli
+        shell: bash
+
+      - name: Package release archive (Unix)
+        if: matrix.ext == 'tar.gz'
+        run: |
+          mkdir -p release-out
+          cp target/${{ matrix.target }}/release/${{ matrix.bin }} release-out/
+          tar -czf codegraph-${{ matrix.target }}.tar.gz -C release-out ${{ matrix.bin }}
+          shasum -a 256 codegraph-${{ matrix.target }}.tar.gz > codegraph-${{ matrix.target }}.tar.gz.sha256
+        shell: bash
+
+      - name: Package release archive (Windows)
+        if: matrix.ext == 'zip'
+        run: |
+          Compress-Archive -Path target/${{ matrix.target }}/release/${{ matrix.bin }} -DestinationPath codegraph-${{ matrix.target }}.zip -Force
+          $hash = (Get-FileHash codegraph-${{ matrix.target }}.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  codegraph-${{ matrix.target }}.zip" | Out-File -Encoding ascii codegraph-${{ matrix.target }}.zip.sha256
+        shell: pwsh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            codegraph-${{ matrix.target }}.${{ matrix.ext }}
+            codegraph-${{ matrix.target }}.${{ matrix.ext }}.sha256
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*
