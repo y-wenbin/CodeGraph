@@ -1,4 +1,5 @@
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
+use codegraph_parser::{is_path_inside, read_source};
 use codegraph_store::{unix_now, Edge, EdgeKind, GraphStore, Node, NodeKind, Provenance};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -141,7 +142,7 @@ pub fn validate_anchor(
     if rel.is_empty() {
         bail!("anchor `source_file` is required");
     }
-    if rel.contains("..") || rel.starts_with('/') || rel.starts_with('\\') {
+    if !is_path_inside(rel) {
         bail!("anchor `source_file` must be a repository-relative path without `..`: `{rel}`");
     }
     if line < 1 {
@@ -170,7 +171,8 @@ pub fn validate_anchor(
     if !canon_file.starts_with(&canon_root) {
         bail!("anchor `source_file` escapes repository root: `{rel}`");
     }
-    let content = std::fs::read_to_string(&canon_file)?;
+    let content = read_source(&canon_file)
+        .with_context(|| format!("anchor `source_file` is not a text file: `{rel}`"))?;
     let total_lines = content.lines().count().max(1) as i64;
     if line > total_lines {
         bail!(
@@ -192,19 +194,33 @@ fn check_anchor_staleness(
     }
 }
 
-fn slugify(s: &str) -> String {
-    let mut out = String::new();
-    let mut prev_dash = false;
-    for c in s.chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c.to_ascii_lowercase());
-            prev_dash = false;
-        } else if !prev_dash && !out.is_empty() {
-            out.push('-');
-            prev_dash = true;
+/// FNV-1a
+fn hash_name(name: &str) -> u64 {
+    name.bytes().fold(0xcbf29ce484222325, |hash, b| (hash ^ u64::from(b)).wrapping_mul(0x100000001b3))
+}
+
+/// A readable id part. Names that only differ in what a slug can't show, such as `C`, `C++` and `C#`,
+/// get a hash of the full name.
+fn slugify(name: &str) -> String {
+    let mut slug = String::new();
+    let mut is_lossy = false;
+    for c in name.chars() {
+        if c.is_alphanumeric() {
+            slug.extend(c.to_lowercase());
+        } else {
+            is_lossy |= !c.is_whitespace() && !matches!(c, '-' | '_');
+            if !slug.is_empty() && !slug.ends_with('-') {
+                slug.push('-');
+            }
         }
     }
-    out.trim_matches('-').to_string()
+    let slug = slug.trim_end_matches('-');
+    let hash = hash_name(name);
+    match (slug, is_lossy) {
+        ("", _) => format!("item-{hash:016x}"),
+        (slug, true) => format!("{slug}-{:08x}", hash as u32),
+        (slug, false) => slug.to_string(),
+    }
 }
 
 /// Inserts or updates a commit-verified agent concept in `.codegraph/knowledge.yaml`
@@ -237,16 +253,23 @@ pub fn upsert_agent_concept(
         "requirement" | "spec" | "prd" => "requirement".to_string(),
         _ => "concept".to_string(),
     };
-    let concept_id = id
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| {
-            let slug = slugify(clean_name);
-            format!("{norm_kind}::{}", if slug.is_empty() { "item" } else { &slug })
-        });
-
     let mut manifest = load_knowledge_manifest(repo_root)?;
+    let concept_id = match id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => id.to_string(),
+        // Concepts keep the id they were saved with, whichever way ids were made then
+        None => manifest
+            .concepts
+            .iter()
+            .find(|c| c.name == clean_name && c.kind == norm_kind)
+            .map(|c| c.id.clone())
+            .unwrap_or_else(|| {
+                let id = format!("{norm_kind}::{}", slugify(clean_name));
+                // `Rate Limit` and `rate-limit` are two concepts
+                let is_taken = manifest.concepts.iter().any(|c| c.id == id);
+                if is_taken { format!("{id}-{:08x}", hash_name(clean_name) as u32) } else { id }
+            }),
+    };
+
     let now = unix_now();
     let concept = AgentConcept {
         id: concept_id.clone(),
@@ -302,7 +325,6 @@ pub fn upsert_agent_link(
     }
     validate_anchor(repo_root, source_file, line, verified_commit)?;
 
-    // Ensure both endpoints exist in SQLite (or in knowledge.yaml)
     let mut manifest = load_knowledge_manifest(repo_root)?;
     let concept_ids: HashSet<&str> = manifest.concepts.iter().map(|c| c.id.as_str()).collect();
     if store.get_node(src)?.is_none() && !concept_ids.contains(src) {
@@ -350,13 +372,7 @@ pub fn apply_knowledge_manifest(
     repo_root: &Path,
     store: &mut GraphStore,
 ) -> Result<KnowledgeApplyReport> {
-    let path = knowledge_yaml_path(repo_root);
-    if !path.is_file() {
-        // Ensure no lingering AGENT_INFERRED edges remain if knowledge.yaml was removed
-        store.replace_edges_by_provenance(&Provenance::AgentInferred, &[])?;
-        return Ok(KnowledgeApplyReport::default());
-    }
-
+    // Empty without a file, so that deleting `knowledge.yaml` removes what it added
     let mut manifest = load_knowledge_manifest(repo_root)?;
     let mut dirty_yaml = false;
     let mut stale_concepts = 0usize;
@@ -489,10 +505,8 @@ pub fn apply_knowledge_manifest(
         save_knowledge_manifest(repo_root, &manifest)?;
     }
 
-    // Atomically refresh agent knowledge nodes and edges
     {
         let tx = store.conn_mut().transaction()?;
-        // Remove previously stored agent-knowledge concepts/requirements not in current manifest
         let mut existing_stmt = tx.prepare(
             "SELECT id, metrics_json FROM nodes WHERE kind IN ('concept', 'requirement')",
         )?;

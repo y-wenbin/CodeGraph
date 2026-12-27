@@ -37,7 +37,7 @@ fn phase4_backtest_python_fixture_deterministic_summaries_cache_and_graceful_sci
     assert_eq!(rep1.summaries_generated, rep1.total_nodes);
     assert_eq!(rep1.summaries_cached, 0);
 
-    // Second pass with zero edits: 100% cache hit!
+    // Second pass with zero edits: 100% cache hit
     let rep2 = generate_deterministic_summaries(&mut store).unwrap();
     assert_eq!(rep2.summaries_generated, 0);
     assert_eq!(rep2.summaries_cached, rep2.total_nodes);
@@ -196,14 +196,14 @@ export function startWorkers(eventBus: any) {
     assert!(edges.iter().any(|e| e.kind == EdgeKind::PublishesEvent && e.dst_id == "event::order.created"));
     assert!(edges.iter().any(|e| e.kind == EdgeKind::SubscribesEvent && e.dst_id == "event::order.created"));
 
-    // End-to-end trace_flow from route registration -> saveOrderRecord -> DB tables & event!
+    // End-to-end trace_flow from route registration -> saveOrderRecord -> DB tables & event
     let flow = trace_flow(&store, "registerOrderRoutes", 5).unwrap();
     assert!(flow.steps.iter().any(|s| s.to_id == "route::POST /api/orders"));
     assert!(flow.steps.iter().any(|s| s.to_name == "saveOrderRecord"));
     assert!(flow.steps.iter().any(|s| s.to_id == "table::orders"));
     assert!(flow.steps.iter().any(|s| s.to_id == "event::order.created"));
 
-    // Deterministic summary on saveOrderRecord must capture DB + Event boundaries!
+    // Deterministic summary on saveOrderRecord must capture DB + Event boundaries
     let pack = context_pack(&store, "saveOrderRecord", ContextIntent::Debug, 1500).unwrap();
     assert!(
         pack.target.summary.contains("reads table inventory")

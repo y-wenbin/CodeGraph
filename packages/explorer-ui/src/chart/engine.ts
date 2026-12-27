@@ -257,7 +257,7 @@ export class ChartEngine {
     if (typeof Worker !== "undefined" && import.meta.env.MODE !== "test") {
       try {
         if (!this.webWorker) {
-          // Classic IIFE Web Worker (configured via vite.config.ts `worker.format = "iife"`)
+          // A classic worker: vite.config.ts sets `worker.format` to "iife"
           this.webWorker = new Worker(new URL("./webWorker.ts", import.meta.url));
           this.webWorker.onmessage = (event: MessageEvent<{ jobId: number; x: Float32Array; y: Float32Array; r: Float32Array }>) => {
             const data = event.data;
@@ -275,7 +275,7 @@ export class ChartEngine {
         this.webWorker.postMessage({ jobId, input });
         return;
       } catch {
-        // Fall through to time-sliced generator if worker creation is restricted
+        // No workers here: settle in slices on this thread
       }
     }
     this.settling = settleWeb(model, atlas, this.ring!);
@@ -408,7 +408,7 @@ export class ChartEngine {
     return best < 0 ? null : id(best);
   }
 
-  // ---- Layout -------------------------------------------------------------------------------
+  // Layout
 
   private bundle(atlas: Atlas, ring: RingLayout): Bundle[] {
     const found = new Map<number, Bundle>();
@@ -432,7 +432,7 @@ export class ChartEngine {
     return threadCurve(middle(ring.files[from]), middle(ring.files[to]), middle(ring.groups[this.groupOf(atlas, from)]), middle(ring.groups[this.groupOf(atlas, to)]));
   }
 
-  /** Fallback time-sliced settling when Web Workers are unavailable (never blocks with Infinity). */
+  /** Settles in slices, where web workers are not available. */
   private settle(budget: number): void {
     const until = performance.now() + budget;
     while (this.settling && performance.now() < until) {
@@ -609,7 +609,7 @@ export class ChartEngine {
     this.loop.wake();
   }
 
-  // ---- Pointer ------------------------------------------------------------------------------
+  // Pointer
 
   private rebuildHitGrid(): void {
     const grid = this.hitGrid;
@@ -780,7 +780,7 @@ export class ChartEngine {
     this.loop.wake();
   }
 
-  // ---- Drawing ------------------------------------------------------------------------------
+  // Drawing
 
   private frame(dt: number): boolean {
     const springs: Array<[SpringValue, number]> = [

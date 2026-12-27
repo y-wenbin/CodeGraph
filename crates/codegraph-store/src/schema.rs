@@ -1,20 +1,57 @@
 use anyhow::Result;
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
+use std::time::{Duration, Instant};
 
 pub const SCHEMA_VERSION: u32 = 3;
 
-pub fn configure_connection(conn: &Connection, is_memory: bool) -> Result<()> {
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub fn configure_connection(conn: &mut Connection, is_memory: bool) -> Result<()> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
-    conn.pragma_update(None, "busy_timeout", 5000i64)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    // A transaction that reads first and writes later fails at once when another process wrote in
+    // between. Taking the write lock at the start waits instead.
+    conn.set_transaction_behavior(TransactionBehavior::Immediate);
     conn.pragma_update(None, "temp_store", "MEMORY")?;
     if !is_memory {
-        conn.pragma_update(None, "journal_mode", "WAL")?;
+        enable_wal(conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
     }
     Ok(())
 }
 
-pub fn initialize_schema(conn: &Connection) -> Result<()> {
+/// SQLite doesn't apply the busy timeout to this switch.
+fn enable_wal(conn: &Connection) -> rusqlite::Result<()> {
+    let start = Instant::now();
+    loop {
+        match conn.pragma_update(None, "journal_mode", "WAL") {
+            Err(e) if e.sqlite_error_code() == Some(ErrorCode::DatabaseBusy) && start.elapsed() < BUSY_TIMEOUT => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => return result,
+        }
+    }
+}
+
+fn stored_schema_version(conn: &Connection) -> Option<u32> {
+    let version: Option<String> = conn
+        .query_row("SELECT value FROM meta WHERE key = 'schema_version'", [], |r| r.get(0))
+        .optional()
+        .ok()?;
+    version?.parse().ok()
+}
+
+pub fn initialize_schema(conn: &mut Connection) -> Result<()> {
+    if stored_schema_version(conn).is_some_and(|version| version >= SCHEMA_VERSION) {
+        return Ok(());
+    }
+    let tx = conn.transaction()?;
+    create_schema(&tx)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn create_schema(conn: &Transaction<'_>) -> Result<()> {
     conn.execute_batch(
         r#"
         CREATE TABLE IF NOT EXISTS meta (
@@ -161,7 +198,7 @@ pub fn initialize_schema(conn: &Connection) -> Result<()> {
         "#,
     )?;
 
-    // Additive v2 -> v3 migration: add `enriched_hash` to pre-existing `files` tables.
+    // v2 databases have no `enriched_hash`
     let mut has_enriched_hash = false;
     {
         let mut stmt = conn.prepare("PRAGMA table_info(files)")?;

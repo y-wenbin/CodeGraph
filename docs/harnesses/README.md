@@ -1,11 +1,23 @@
 # Installing CodeGraph Across AI Coding Harnesses
 
-Once the `codegraph` binary is installed (via `install.sh`, `install.ps1`, `cargo install`, or `npx -y @y-wenbin/codegraph`), run one command to auto-detect and configure your harnesses:
+CodeGraph is the free, agnostic and local knowledge graph for you and your agents.
+
+One command finds your harnesses and configures them. It needs Node.js 18 or newer, and nothing else installed:
+
+```sh
+npx -y @y-wenbin/codegraph setup --harness auto --scope global
+```
+
+If you already have the `codegraph` binary (via `install.sh`, `install.ps1` or `cargo install`):
 
 ```sh
 codegraph setup --harness auto --scope global
 codegraph doctor
 ```
+
+`setup` writes `codegraph` when it is on your `PATH`, and otherwise the full path of the binary that `npx` downloaded. Add `--npx` to write `npx -y @y-wenbin/codegraph` instead; you then get new versions without running `setup` again, but `npx` needs a network connection each time it starts.
+
+On Windows, some harnesses cannot start `npx` directly. If the server does not start from a plugin, run `setup`, which writes a command that works there.
 
 Or configure a specific harness below:
 
@@ -32,12 +44,17 @@ Or configure a specific harness below:
 codegraph setup --harness antigravity --scope global
 ```
 
-Installs the self-contained plugin bundle (`plugin.json`, `mcp_config.json`, `assets/logo.svg`, `rules/AGENTS.md`, and `skills/*/SKILL.md`) into `~/.gemini/config/plugins/codegraph/` (or `.agents/plugins/codegraph/` with `--scope project`) without modifying `~/.gemini/config/config.json`.
+Installs the self-contained plugin bundle (`plugin.json`, `mcp_config.json`, `hooks.json`, `assets/logo.svg`, `rules/AGENTS.md`, and `skills/*/SKILL.md`) into `~/.gemini/config/plugins/codegraph/` (or `.agents/plugins/codegraph/` with `--scope project`) without modifying `~/.gemini/config/config.json`.
 
 ---
 
-## 3. OpenAI Codex CLI
+## 3. OpenAI Codex
 
+- **Plugin** (MCP server and skills, from `plugins/codex/`):
+  ```sh
+  codex plugin marketplace add y-wenbin/CodeGraph
+  ```
+  Then install CodeGraph from the plugin list.
 - **Built-in Codex CLI**:
   ```sh
   codex mcp add codegraph -- codegraph mcp
@@ -72,7 +89,17 @@ Merges `.cursor/mcp.json`, installs the always-apply Cursor rule (`.cursor/rules
 
 ---
 
-## 6. DeepSeek Harness
+## 6. VS Code / GitHub Copilot
+
+```sh
+codegraph setup --harness vscode --scope global
+```
+
+Merges `~/.copilot/mcp-config.json` and installs the skills under `~/.copilot/skills/`. With `--scope project` it uses `.mcp.json` and `.github/skills/`.
+
+---
+
+## 7. DeepSeek Harness
 
 ```sh
 codegraph setup --harness deepseek-harness --scope project
@@ -82,7 +109,7 @@ Merges `.deepseek/mcp.json`, installs `.deepseek/rules/AGENTS.md`, and installs 
 
 ---
 
-## 7. OpenHands, SWE-agent, Cline, Goose & Custom Open-Source Harnesses
+## 8. OpenHands, SWE-agent, Cline, Goose & Custom Open-Source Harnesses
 
 - **Stdio MCP**:
   ```sh

@@ -44,10 +44,8 @@ pub fn generate_deterministic_summaries(store: &mut GraphStore) -> Result<Summar
         let test_count = in_e.iter().filter(|e| e.kind == EdgeKind::Tests).count();
         let is_hub = utility_hubs.contains(&n.id);
 
-        // Compute deterministic fingerprint of content + structural neighborhood
-        let fingerprint = compute_node_fingerprint(n, out_e, in_e, is_hub);
+        let fingerprint = compute_node_fingerprint(n, out_e, in_e, is_hub, &node_names);
 
-        // Check existing metrics_json for cache hit
         if !n.summary.is_empty() {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&n.metrics_json) {
                 if val.get("summary_fp").and_then(|v| v.as_str()) == Some(fingerprint.as_str()) {
@@ -60,7 +58,7 @@ pub fn generate_deterministic_summaries(store: &mut GraphStore) -> Result<Summar
         let role = classify_role(n, fan_in, fan_out, is_hub);
         let summary = synthesize_summary(n, role, out_e, in_e, test_count, &node_names);
 
-        // Merge into existing metrics_json so UI/design/ticket metadata and `is_hub` are preserved.
+        // `metrics_json` also holds UI, design and ticket data and `is_hub`
         let mut obj = serde_json::from_str::<serde_json::Value>(&n.metrics_json)
             .ok()
             .and_then(|v| v.as_object().cloned())
@@ -125,7 +123,6 @@ fn synthesize_summary(
 ) -> String {
     let mut parts: Vec<String> = Vec::new();
 
-    // 1. Lead with role + kind + docstring first sentence (if present)
     let doc_lead = n
         .docstring
         .split('.')
@@ -139,7 +136,6 @@ fn synthesize_summary(
         parts.push(format!("[{role}] {} `{}`", n.kind.as_str(), n.name));
     }
 
-    // 2. Heritage contracts
     let contracts: Vec<String> = out_e
         .iter()
         .filter(|e| matches!(e.kind, EdgeKind::Implements | EdgeKind::Extends))
@@ -158,7 +154,6 @@ fn synthesize_summary(
         parts.push(contracts.join(", "));
     }
 
-    // 3. Framework & Product boundaries
     let boundaries: Vec<String> = out_e
         .iter()
         .filter(|e| {
@@ -186,7 +181,6 @@ fn synthesize_summary(
         parts.push(boundaries.join("; "));
     }
 
-    // 4. Connectivity & test coverage
     let callers = in_e
         .iter()
         .filter(|e| matches!(e.kind, EdgeKind::Calls | EdgeKind::Imports))
@@ -212,19 +206,27 @@ fn synthesize_summary(
     parts.join(" | ")
 }
 
-fn compute_node_fingerprint(n: &Node, out_e: &[&Edge], in_e: &[&Edge], is_hub: bool) -> String {
+fn compute_node_fingerprint(
+    n: &Node,
+    out_e: &[&Edge],
+    in_e: &[&Edge],
+    is_hub: bool,
+    node_names: &HashMap<&str, &str>,
+) -> String {
     let mut sigs: Vec<String> = Vec::with_capacity(out_e.len() + in_e.len() + 4);
     sigs.push(n.content_hash.clone());
     sigs.push(n.docstring.clone());
     sigs.push(is_hub.to_string());
     for e in out_e {
-        sigs.push(format!("O:{}:{}:{}", e.kind.as_str(), e.dst_id, e.provenance.as_str()));
+        // The summary shows the name, which can change while the id stays
+        let name = node_names.get(e.dst_id.as_str()).copied().unwrap_or_default();
+        sigs.push(format!("O:{}:{}:{name}:{}", e.kind.as_str(), e.dst_id, e.provenance.as_str()));
     }
     for e in in_e {
         sigs.push(format!("I:{}:{}:{}", e.kind.as_str(), e.src_id, e.provenance.as_str()));
     }
     sigs.sort();
-    // Deterministic FNV-1a 64-bit hash (zero extra crate dependency needed)
+    // FNV-1a, which is stable across Rust versions unlike `DefaultHasher`
     let mut h: u64 = 0xcbf29ce484222325;
     for s in sigs {
         for b in s.as_bytes() {

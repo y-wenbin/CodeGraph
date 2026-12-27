@@ -10,8 +10,10 @@ pub mod policy;
 pub mod product_manifest;
 pub mod product_queries;
 pub mod queries;
+mod route_match;
 pub mod report;
 pub mod scip_bridge;
+mod sql_tables;
 pub mod summaries;
 pub mod tickets;
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synchronizes canonical skills/, rules/, and assets/ into harness plugin bundles.
+"""Synchronizes canonical skills/, rules/, assets/, and the Cargo.toml version into harness plugin bundles.
 Pass --check in CI to verify zero drift across manifests and bundled skills.
 """
 import argparse
@@ -28,6 +28,11 @@ COPY_PAIRS = [
     ("skills/codegraph-orient/SKILL.md", "plugins/cursor/skills/codegraph-orient/SKILL.md"),
     ("skills/codegraph-safe-edit/SKILL.md", "plugins/cursor/skills/codegraph-safe-edit/SKILL.md"),
     ("skills/codegraph-product/SKILL.md", "plugins/cursor/skills/codegraph-product/SKILL.md"),
+    ("packages/explorer-ui/public/favicon.svg", "plugins/cursor/assets/logo.svg"),
+    # OpenAI Codex
+    ("skills/codegraph-orient/SKILL.md", "plugins/codex/skills/codegraph-orient/SKILL.md"),
+    ("skills/codegraph-safe-edit/SKILL.md", "plugins/codex/skills/codegraph-safe-edit/SKILL.md"),
+    ("skills/codegraph-product/SKILL.md", "plugins/codex/skills/codegraph-product/SKILL.md"),
     # DeepSeek Harness
     ("skills/codegraph-orient/SKILL.md", "plugins/deepseek-harness/skills/codegraph-orient/SKILL.md"),
     ("skills/codegraph-safe-edit/SKILL.md", "plugins/deepseek-harness/skills/codegraph-safe-edit/SKILL.md"),
@@ -41,6 +46,30 @@ PREFIXED_COPY_PAIRS = [
         "plugins/cursor/rules/codegraph.mdc",
         CURSOR_MDC_FRONTMATTER,
     ),
+]
+
+# Every file whose "version" must be the workspace version
+VERSIONED_MANIFESTS = [
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    "plugins/antigravity/plugin.json",
+    "plugins/codex/plugin.json",
+    "plugins/codex/.codex-plugin/plugin.json",
+    "plugins/cursor/.cursor-plugin/plugin.json",
+    "packages/npm-cli/package.json",
+    "packages/explorer-ui/package.json",
+    "server.json",
+]
+
+# Files that start CodeGraph on a machine where nothing is installed yet
+NPX_MCP_CONFIGS = [
+    ".mcp.json",
+    "plugins/antigravity/mcp_config.json",
+    "plugins/cursor/mcp.json",
+    "plugins/codex/mcp.json",
+    "plugins/codex/.mcp.json",
+    "plugins/deepseek-harness/mcp-stdio.json",
+    "plugins/generic-oss/mcp-stdio.json",
 ]
 
 ALLOWED_ANTIGRAVITY_KEYS = {
@@ -63,6 +92,10 @@ def read_workspace_version() -> str:
     if not m:
         raise RuntimeError("Could not find workspace version in Cargo.toml")
     return m.group(1)
+
+
+def load(rel: str) -> dict:
+    return json.loads((ROOT / rel).read_text(encoding="utf-8"))
 
 
 def main() -> int:
@@ -95,37 +128,47 @@ def main() -> int:
                 dst_path.parent.mkdir(parents=True, exist_ok=True)
                 dst_path.write_text(expected, encoding="utf-8")
 
-    # Validate versions & strict schema in JSON manifests
-    for rel in [
-        ".claude-plugin/plugin.json",
-        "plugins/antigravity/plugin.json",
-        "plugins/codex/plugin.json",
-        "packages/npm-cli/package.json",
-        "packages/explorer-ui/package.json",
-    ]:
-        p = ROOT / rel
-        if not p.exists():
-            continue
-        data = json.loads(p.read_text(encoding="utf-8"))
-        if data.get("version") != version:
-            drifts.append(f"version mismatch in {rel}: {data.get('version')} != {version}")
-        if rel == "plugins/antigravity/plugin.json":
-            extra = set(data.keys()) - ALLOWED_ANTIGRAVITY_KEYS
-            if extra:
-                drifts.append(f"invalid top-level keys in {rel}: {sorted(extra)}")
-            prompts = data.get("suggestedPrompts", [])
-            if len(prompts) > 3:
-                drifts.append(f"plugins/antigravity/plugin.json has >3 suggestedPrompts ({len(prompts)})")
+    for rel in VERSIONED_MANIFESTS:
+        path = ROOT / rel
+        text = path.read_text(encoding="utf-8")
+        updated = re.sub(r'("version": )"[^"]*"', rf'\g<1>"{version}"', text)
+        if '"version": ' not in text:
+            drifts.append(f"no version in {rel}")
+        elif updated != text:
+            if args.check:
+                drifts.append(f"version mismatch in {rel}: expected {version}")
+            else:
+                path.write_text(updated, encoding="utf-8")
 
-    marketplace = ROOT / ".claude-plugin/marketplace.json"
-    if marketplace.exists():
-        mdata = json.loads(marketplace.read_text(encoding="utf-8"))
-        for entry in mdata.get("plugins", []):
-            if entry.get("version") != version:
-                drifts.append(
-                    f"version mismatch in .claude-plugin/marketplace.json ({entry.get('name')}): "
-                    f"{entry.get('version')} != {version}"
-                )
+    antigravity = load("plugins/antigravity/plugin.json")
+    extra = set(antigravity) - ALLOWED_ANTIGRAVITY_KEYS
+    if extra:
+        drifts.append(f"invalid top-level keys in plugins/antigravity/plugin.json: {sorted(extra)}")
+    prompts = antigravity.get("suggestedPrompts", [])
+    if len(prompts) > 3:
+        drifts.append(f"plugins/antigravity/plugin.json has >3 suggestedPrompts ({len(prompts)})")
+
+    # The npm package, the MCP Registry entry, and the plugins must all name the same thing
+    npm, server = load("packages/npm-cli/package.json"), load("server.json")
+    if npm["mcpName"] != server["name"]:
+        drifts.append("mcpName in packages/npm-cli/package.json differs from name in server.json")
+    if npm["name"] != server["packages"][0]["identifier"]:
+        drifts.append("package name in packages/npm-cli/package.json differs from server.json")
+    for rel in NPX_MCP_CONFIGS:
+        entry = load(rel)["mcpServers"]["codegraph"]
+        if [entry["command"], *entry["args"]] != ["npx", "-y", npm["name"], "mcp"]:
+            drifts.append(f"{rel} does not start CodeGraph through npx")
+
+    # Marketplace entries must point at real plugin folders
+    for rel, manifest in [
+        (".agents/plugins/marketplace.json", ".codex-plugin/plugin.json"),
+        (".cursor-plugin/marketplace.json", ".cursor-plugin/plugin.json"),
+    ]:
+        for entry in load(rel)["plugins"]:
+            source = entry["source"]
+            folder = source["path"] if isinstance(source, dict) else source
+            if not (ROOT / folder / manifest).is_file():
+                drifts.append(f"{rel}: {entry['name']} has no {folder}/{manifest}")
 
     if drifts:
         for d in drifts:

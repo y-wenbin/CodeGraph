@@ -15,7 +15,7 @@ CodeGraph works without any configuration. Add these files when you want more fr
 
 `.codegraphignore` is different: put it at the top of your repository.
 
-After you change a file, run `codegraph index`.
+Changes to `product.yaml`, `knowledge.yaml`, `config.yaml` and `design.json` show up with the next command or question. Run `codegraph index` after you change `tickets.diff_hunk_commits`.
 
 ## Features
 
@@ -159,6 +159,8 @@ CodeGraph finds designs without any setup when you do one of these:
 - use Figma Code Connect files (`*.figma.tsx`)
 - keep HTML prototypes in `prototypes`, `designs` or `mockups`
 
+A new or changed prototype shows up with the next command or question.
+
 To change the folders or add a different tool, use `config.yaml`:
 
 ```yaml
@@ -198,7 +200,7 @@ index:
 
 CodeGraph skips files that are larger than this. The default is 1 MB.
 
-To skip files that git does not ignore, create `.codegraphignore` at the top of your repository. It uses the same format as `.gitignore`:
+To skip files that git does not ignore, create `.codegraphignore` at the top of your repository. It uses the same format as `.gitignore`, and also applies to prototypes:
 
 ```gitignore
 legacy/

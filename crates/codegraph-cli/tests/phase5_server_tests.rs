@@ -178,7 +178,7 @@ fn phase5a_backtest_codegraph_http_api_parity_and_security() {
     assert_eq!(st_file, 200);
     assert_eq!(file_json["lines"].as_array().unwrap().len(), 20);
 
-    // Path traversal attack MUST be rejected with 400
+    // Path traversal attack must be rejected with 400
     let (st_bad, _) = http_request(handle.addr, "GET", "/api/file?path=../../etc/passwd", None);
     assert_eq!(st_bad, 400);
 
@@ -296,13 +296,13 @@ fn phase_p5_forward_adaptive_product_api_and_live_link_roundtrip() {
     })
     .unwrap();
 
-    // 1. /api/capabilities detects all active layers & multi-provider prototypes/tickets
+    // /api/capabilities detects all active layers & multi-provider prototypes/tickets
     let (st_cap, cap) = http_request(handle.addr, "GET", "/api/capabilities", None);
     assert_eq!(st_cap, 200);
     assert_eq!(cap["has_ui_layer"], true);
     assert_eq!(cap["has_product_manifest"], true);
 
-    // 2. /api/product (Zoom 0) + /api/trace-ux + /api/ticket + /api/design-drift + /api/feature-coverage
+    // /api/product (Zoom 0) + /api/trace-ux + /api/ticket + /api/design-drift + /api/feature-coverage
     let (st_prod, prod) = http_request(handle.addr, "GET", "/api/product", None);
     assert_eq!(st_prod, 200);
     assert_eq!(prod["status"], "ok");
@@ -321,7 +321,7 @@ fn phase_p5_forward_adaptive_product_api_and_live_link_roundtrip() {
     assert_eq!(st_cov, 200);
     assert_eq!(cov["status"], "ok");
 
-    // 3. POST /api/product/link writes a new Framer/Linear link into .codegraph/product.yaml & SQLite!
+    // POST /api/product/link writes a new Framer/Linear link into .codegraph/product.yaml & SQLite
     let link_payload = json!({
         "feature_id": "inventory-guard",
         "feature_name": "Inventory Guard",
@@ -333,7 +333,7 @@ fn phase_p5_forward_adaptive_product_api_and_live_link_roundtrip() {
     let (st_link, _) = http_request(handle.addr, "POST", "/api/product/link", Some(&link_payload));
     assert_eq!(st_link, 201);
 
-    // Verify ego endpoint now returns the newly linked feature & Framer prototype!
+    // Verify ego endpoint now returns the newly linked feature & Framer prototype
     let (st_ego, ego) = http_request(handle.addr, "GET", "/api/ego?id=saveOrderRecord", None);
     assert_eq!(st_ego, 200);
     assert!(ego["product_context"]["features"]
@@ -418,7 +418,7 @@ fn phase5a_forward_live_edit_sse_and_annotation_roundtrip() {
 
     std::thread::sleep(Duration::from_millis(200));
 
-    // 1. Human pins an annotation via HTTP POST /api/annotations
+    // Human pins an annotation via HTTP POST /api/annotations
     let target_id = "function::src/service.ts::processPayment";
     let ann_body = json!({
         "target_id": target_id,
@@ -431,7 +431,7 @@ fn phase5a_forward_live_edit_sse_and_annotation_roundtrip() {
     assert_eq!(st_ann, 201);
     assert!(repo.join(".codegraph/annotations.yaml").exists());
 
-    // Verify AI agent MCP `context_pack` IMMEDIATELY receives the UI-created annotation!
+    // Verify AI agent MCP `context_pack` immediately receives the UI-created annotation
     {
         let mut store = GraphStore::open(&db_path).unwrap();
         let mcp_resp = handle_jsonrpc_request(
@@ -455,7 +455,7 @@ fn phase5a_forward_live_edit_sse_and_annotation_roundtrip() {
         assert!(anns[0]["body"].as_str().unwrap().contains("idempotency"));
     }
 
-    // 2. Live-edit source file on disk and verify watcher auto-reindexes & pushes SSE event
+    // Live-edit source file on disk and verify watcher auto-reindexes & pushes SSE event
     std::fs::write(
         repo.join("src/service.ts"),
         "export function processPayment(amount: number) { return amount > 0; }\nexport function liveAddedRefund(id: string) { return id.length > 0; }\n",

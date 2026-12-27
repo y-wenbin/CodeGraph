@@ -35,7 +35,6 @@ pub fn generate_bounded_markdown_report(store: &GraphStore, title: &str) -> Resu
         map.circular_dependencies.len()
     )?;
 
-    // Bounded Domain Diagram (max 20 nodes)
     writeln!(&mut out, "## Domain Architecture Map (Bounded <= 20 Nodes)\n")?;
     writeln!(&mut out, "```mermaid")?;
     writeln!(&mut out, "flowchart LR")?;

@@ -10,6 +10,7 @@ repository.workspace = true
 anyhow.workspace = true
 blake3.workspace = true
 codegraph-store = { path = "../codegraph-store" }
+rusqlite.workspace = true
 ignore.workspace = true
 rayon.workspace = true
 serde.workspace = true

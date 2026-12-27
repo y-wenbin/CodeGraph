@@ -259,7 +259,7 @@ fn parse_value_tickets(
     provider: &str,
     mapping: Option<&TicketFieldMapping>,
 ) -> Result<Vec<TicketRecord>> {
-    // Support top-level array OR standard tracker envelopes:
+    // A plain array, or the envelope of a tracker:
     // Lark Bitable `data.items[]`, Jira `issues[]`, Linear `nodes[]`, or `tickets[]` / `items[]`
     let items: &[Value] = if let Some(arr) = val.as_array() {
         arr

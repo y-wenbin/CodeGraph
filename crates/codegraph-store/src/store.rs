@@ -1,6 +1,6 @@
 use crate::models::{
     Annotation, Community, Edge, EdgeKind, ExternalLink, FileRecord, FileRefRecord, GraphStats,
-    LocateHit, Node, NodeKind, Provenance, SnapshotDiff, SnapshotEdgeRecord, TraversalNode,
+    IndexedFile, LocateHit, Node, NodeKind, PendingEnrichment, Provenance, SnapshotDiff, SnapshotEdgeRecord, TraversalNode,
 };
 use crate::schema::{configure_connection, initialize_schema};
 use anyhow::{Context, Result};
@@ -8,6 +8,14 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+const CROSS_FILE_EDGES_STALE: &str = "cross_file_edges_stale";
+const ENRICHMENT_PENDING: &str = "enrichment_pending";
+const EXTRACTION_RULES: &str = "extraction_rules";
+const LAST_CHANGE: &str = "last_change";
+
+/// Where nodes are that only the product manifest mentions
+pub const PRODUCT_MANIFEST_PATH: &str = ".codegraph/product.yaml";
 
 pub struct GraphStore {
     conn: Connection,
@@ -20,17 +28,17 @@ impl GraphStore {
                 std::fs::create_dir_all(parent)?;
             }
         }
-        let conn = Connection::open(path)
+        let mut conn = Connection::open(path)
             .with_context(|| format!("failed to open SQLite DB at {}", path.display()))?;
-        configure_connection(&conn, false)?;
-        initialize_schema(&conn)?;
+        configure_connection(&mut conn, false)?;
+        initialize_schema(&mut conn)?;
         Ok(Self { conn })
     }
 
     pub fn open_in_memory() -> Result<Self> {
-        let conn = Connection::open_in_memory()?;
-        configure_connection(&conn, true)?;
-        initialize_schema(&conn)?;
+        let mut conn = Connection::open_in_memory()?;
+        configure_connection(&mut conn, true)?;
+        initialize_schema(&mut conn)?;
         Ok(Self { conn })
     }
 
@@ -50,6 +58,11 @@ impl GraphStore {
         Ok(())
     }
 
+    pub fn delete_meta(&self, key: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM meta WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
     pub fn get_meta(&self, key: &str) -> Result<Option<String>> {
         let val = self
             .conn
@@ -59,12 +72,26 @@ impl GraphStore {
     }
 
     pub fn upsert_file(&self, file: &FileRecord) -> Result<()> {
-        self.conn.execute(
-            r#"
-            INSERT OR REPLACE INTO files(path, lang, content_hash, mtime_ns, loc, git_churn, last_modified_ts)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-            "#,
-            params![
+        Self::upsert_file_in(&self.conn, file)
+    }
+
+    fn upsert_file_in(conn: &Connection, file: &FileRecord) -> Result<()> {
+        // Git numbers come from another pass, so a new parse keeps them
+        conn.prepare_cached(
+                r#"
+                INSERT INTO files(path, lang, content_hash, mtime_ns, loc, git_churn, last_modified_ts)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                ON CONFLICT(path) DO UPDATE SET
+                    lang = excluded.lang,
+                    content_hash = excluded.content_hash,
+                    mtime_ns = excluded.mtime_ns,
+                    loc = excluded.loc,
+                    git_churn = iif(excluded.git_churn > 0, excluded.git_churn, git_churn),
+                    last_modified_ts = iif(excluded.last_modified_ts > 0, excluded.last_modified_ts, last_modified_ts),
+                    enriched_hash = ''
+                "#,
+            )?
+            .execute(params![
                 file.path,
                 file.lang,
                 file.content_hash,
@@ -72,8 +99,7 @@ impl GraphStore {
                 file.loc,
                 file.git_churn,
                 file.last_modified_ts
-            ],
-        )?;
+            ])?;
         Ok(())
     }
 
@@ -137,55 +163,177 @@ impl GraphStore {
         Ok(rows.into_iter().collect())
     }
 
-    pub fn mark_files_enriched(&mut self, updates: &[(String, String)]) -> Result<()> {
-        if updates.is_empty() {
-            return Ok(());
-        }
+    /// What the enrichment has to do now. Read it before the enrichment starts, and pass it to
+    /// [`Self::finish_enrichment`].
+    pub fn pending_enrichment(&self) -> Result<PendingEnrichment> {
+        let token = self.get_meta(ENRICHMENT_PENDING)?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path, content_hash FROM files WHERE enriched_hash != content_hash")?;
+        let files = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(PendingEnrichment { files, token })
+    }
+
+    /// Files that another process changed since stay pending.
+    pub fn finish_enrichment(&mut self, done: &PendingEnrichment) -> Result<()> {
         let tx = self.conn.transaction()?;
         {
-            let mut stmt =
-                tx.prepare_cached("UPDATE files SET enriched_hash = ?2 WHERE path = ?1")?;
-            for (path, hash) in updates {
-                stmt.execute(params![path, hash])?;
+            let mut stmt = tx.prepare_cached(
+                "UPDATE files SET enriched_hash = ?2 WHERE path = ?1 AND content_hash = ?2",
+            )?;
+            for (path, hash) in &done.files {
+                stmt.execute([path, hash])?;
             }
+            tx.execute(
+                "DELETE FROM meta WHERE key = ?1 AND value = ?2",
+                params![ENRICHMENT_PENDING, done.token],
+            )?;
         }
         tx.commit()?;
         Ok(())
     }
 
-    pub fn replace_file_refs(&mut self, file_path: &str, refs: &[FileRefRecord]) -> Result<()> {
-        self.replace_file_refs_batch(&[(file_path.to_string(), refs.to_vec())])
-    }
-
-    pub fn replace_file_refs_batch(&mut self, batch: &[(String, Vec<FileRefRecord>)]) -> Result<()> {
-        if batch.is_empty() {
+    /// Makes the enrichment pending if `stamp` is another one than at the last call. It stands for files
+    /// that the enrichment reads and that are not indexed themselves. With `rescan_files` every indexed
+    /// file is looked at again.
+    pub fn check_enrichment_input(&mut self, key: &str, stamp: &str, rescan_files: bool) -> Result<()> {
+        // Almost always, and without waiting for other writers
+        if self.get_meta(key)?.unwrap_or_default() == stamp {
             return Ok(());
         }
         let tx = self.conn.transaction()?;
-        {
-            let mut del_stmt = tx.prepare_cached("DELETE FROM file_refs WHERE file_path = ?1")?;
-            let mut ins_stmt = tx.prepare_cached(
-                r#"
-                INSERT INTO file_refs(file_path, ref_kind, src_id, target_name, extra, line, flags)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                "#,
-            )?;
-            for (file_path, refs) in batch {
-                del_stmt.execute([file_path.as_str()])?;
-                for r in refs {
-                    ins_stmt.execute(params![
-                        r.file_path,
-                        r.ref_kind,
-                        r.src_id,
-                        r.target_name,
-                        r.extra,
-                        r.line,
-                        r.flags,
-                    ])?;
-                }
-            }
+        tx.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?1, ?2)", [key, stamp])?;
+        Self::set_token(&tx, ENRICHMENT_PENDING)?;
+        if rescan_files {
+            tx.execute("UPDATE files SET enriched_hash = ''", [])?;
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    pub fn is_enrichment_pending(&self) -> Result<bool> {
+        let has_files = self
+            .conn
+            .prepare_cached("SELECT 1 FROM files WHERE enriched_hash != content_hash LIMIT 1")?
+            .exists([])?;
+        Ok(has_files || self.get_meta(ENRICHMENT_PENDING)?.is_some())
+    }
+
+    /// Makes an older database parse its files again when `rules` is newer than the rules it was built
+    /// with. Files count as changed one by one, so an interrupted upgrade continues where it stopped.
+    pub fn apply_extraction_rules(&mut self, rules: u32) -> Result<()> {
+        let is_current = |conn: &Connection| -> Result<bool> {
+            let stored: Option<String> = conn
+                .query_row("SELECT value FROM meta WHERE key = ?1", [EXTRACTION_RULES], |r| r.get(0))
+                .optional()?;
+            Ok(stored.and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) >= rules)
+        };
+        // Almost always, and without waiting for other writers
+        if is_current(&self.conn)? {
+            return Ok(());
+        }
+        let tx = self.conn.transaction()?;
+        if is_current(&tx)? {
+            return Ok(());
+        }
+        tx.execute("UPDATE files SET content_hash = '', mtime_ns = 0, enriched_hash = ''", [])?;
+        // Older versions left rows of replaced nodes in the search index
+        tx.execute_batch(
+            r#"
+            DELETE FROM nodes_fts;
+            INSERT INTO nodes_fts(rowid, id, name, qualified_name, signature, docstring, summary, file_path)
+            SELECT rowid, id, name, qualified_name, signature, docstring, summary, file_path FROM nodes;
+            "#,
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES (?1, ?2)",
+            params![EXTRACTION_RULES, rules.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Routes, tables, events, flags, designs and tickets are shared: many files link to one node, but
+    /// the node is stored under a single file. Before that file's nodes are dropped, queue the other
+    /// files that link to them, so their links are rebuilt and not silently lost.
+    fn requeue_files_sharing_nodes(tx: &rusqlite::Transaction<'_>, file_path: &str) -> Result<()> {
+        tx.prepare_cached(
+            r#"
+            UPDATE files SET enriched_hash = ''
+            WHERE path != ?1 AND path IN (
+                SELECT src.file_path
+                FROM nodes shared
+                JOIN edges e ON e.dst_id = shared.id
+                JOIN nodes src ON src.id = e.src_id
+                WHERE shared.file_path = ?1
+                  AND shared.kind IN ('route', 'table', 'event', 'feature_flag',
+                                      'prototype', 'design_component', 'ticket')
+            )
+            "#,
+        )?
+        .execute([file_path])?;
+        Ok(())
+    }
+
+    /// Points each route, table, event and flag at one stable place: the route's handler, otherwise its
+    /// first use by path. Without this the location depends on which file was edited last.
+    pub fn settle_shared_node_locations_in_tx(
+        tx: &rusqlite::Transaction<'_>,
+        provenance: &str,
+    ) -> Result<()> {
+        tx.prepare_cached(
+            r#"
+            WITH ranked AS (
+                SELECT e.dst_id AS id, src.file_path AS path, e.line AS line,
+                       COALESCE(json_extract(e.metadata_json, '$.signature'), shared.signature) AS signature,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY e.dst_id
+                           ORDER BY e.kind != 'EXPOSES_ROUTE', src.file_path, e.line
+                       ) AS pos
+                FROM edges e
+                JOIN nodes shared ON shared.id = e.dst_id
+                JOIN nodes src ON src.id = e.src_id
+                WHERE e.provenance = ?1
+                  AND shared.kind IN ('route', 'table', 'event', 'feature_flag')
+            )
+            UPDATE nodes
+            SET file_path = ranked.path, start_line = ranked.line, end_line = ranked.line,
+                signature = ranked.signature
+            FROM ranked
+            WHERE ranked.pos = 1 AND nodes.id = ranked.id
+              AND (nodes.file_path, nodes.start_line, nodes.signature)
+                  != (ranked.path, ranked.line, ranked.signature)
+            "#,
+        )?
+        .execute([provenance])?;
+        Ok(())
+    }
+
+    fn replace_file_refs_in_tx(
+        tx: &rusqlite::Transaction<'_>,
+        file_path: &str,
+        refs: &[FileRefRecord],
+    ) -> Result<()> {
+        tx.prepare_cached("DELETE FROM file_refs WHERE file_path = ?1")?.execute([file_path])?;
+        let mut insert = tx.prepare_cached(
+            r#"
+            INSERT INTO file_refs(file_path, ref_kind, src_id, target_name, extra, line, flags)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "#,
+        )?;
+        for r in refs {
+            insert.execute(params![
+                r.file_path,
+                r.ref_kind,
+                r.src_id,
+                r.target_name,
+                r.extra,
+                r.line,
+                r.flags,
+            ])?;
+        }
         Ok(())
     }
 
@@ -216,7 +364,23 @@ impl GraphStore {
         Ok(n)
     }
 
-    /// Atomically replaces all nodes and outgoing AST/framework edges owned by a single file.
+    /// Replaces everything derived from these files. One transaction covers the files, their symbols
+    /// and their references, so an interrupted index never leaves a file marked as done without them.
+    pub fn replace_files(&mut self, files: &[IndexedFile]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let mut has_new_symbols = false;
+        for f in files {
+            has_new_symbols |= Self::replace_file_graph_in_tx(&tx, &f.file, &f.nodes, &f.edges)?;
+            Self::replace_file_refs_in_tx(&tx, &f.file.path, &f.refs)?;
+        }
+        if has_new_symbols {
+            Self::requeue_ui_files(&tx)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Replaces a file's nodes and outgoing edges, and leaves its references as they are.
     pub fn replace_file_graph(
         &mut self,
         file: &FileRecord,
@@ -224,93 +388,145 @@ impl GraphStore {
         edges: &[Edge],
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
-
-        // Delete outgoing edges originating from old nodes in this file
-        tx.execute(
-            r#"
-            DELETE FROM edges
-            WHERE src_id IN (SELECT id FROM nodes WHERE file_path = ?1)
-              AND provenance IN ('AST_EXTRACTED', 'INFERRED', 'AMBIGUOUS')
-            "#,
-            [&file.path],
-        )?;
-
-        // Delete old nodes belonging to this file
-        tx.execute("DELETE FROM nodes WHERE file_path = ?1", [&file.path])?;
-
-        // Upsert file record
-        tx.execute(
-            r#"
-            INSERT OR REPLACE INTO files(path, lang, content_hash, mtime_ns, loc, git_churn, last_modified_ts)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-            "#,
-            params![
-                file.path,
-                file.lang,
-                file.content_hash,
-                file.mtime_ns,
-                file.loc,
-                file.git_churn,
-                file.last_modified_ts
-            ],
-        )?;
-
-        {
-            let mut node_stmt = tx.prepare_cached(
-                r#"
-                INSERT OR REPLACE INTO nodes(
-                    id, kind, name, qualified_name, file_path, start_line, end_line,
-                    signature, docstring, summary, content_hash, community_id, metrics_json
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-                "#,
-            )?;
-            for n in nodes {
-                node_stmt.execute(params![
-                    n.id,
-                    n.kind.as_str(),
-                    n.name,
-                    n.qualified_name,
-                    n.file_path,
-                    n.start_line,
-                    n.end_line,
-                    n.signature,
-                    n.docstring,
-                    n.summary,
-                    n.content_hash,
-                    n.community_id,
-                    n.metrics_json,
-                ])?;
-            }
+        if Self::replace_file_graph_in_tx(&tx, file, nodes, edges)? {
+            Self::requeue_ui_files(&tx)?;
         }
-
-        {
-            let mut edge_stmt = tx.prepare_cached(
-                r#"
-                INSERT OR REPLACE INTO edges(
-                    src_id, dst_id, kind, provenance, confidence, line, metadata_json
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                "#,
-            )?;
-            for e in edges {
-                edge_stmt.execute(params![
-                    e.src_id,
-                    e.dst_id,
-                    e.kind.as_str(),
-                    e.provenance.as_str(),
-                    e.confidence,
-                    e.line,
-                    e.metadata_json,
-                ])?;
-            }
-        }
-
         tx.commit()?;
         Ok(())
     }
 
-    /// Atomically removes a file, all of its nodes, refs, external links, and incident edges.
+    /// Returns whether the file now declares other symbols than before.
+    fn replace_file_graph_in_tx(
+        tx: &rusqlite::Transaction<'_>,
+        file: &FileRecord,
+        nodes: &[Node],
+        edges: &[Edge],
+    ) -> Result<bool> {
+        Self::set_token(tx, CROSS_FILE_EDGES_STALE)?;
+        Self::requeue_files_sharing_nodes(tx, &file.path)?;
+
+        let old_hash: Option<String> = tx
+            .prepare_cached("SELECT content_hash FROM files WHERE path = ?1")?
+            .query_row([&file.path], |r| r.get(0))
+            .optional()?;
+        let old_nodes = tx
+            .prepare_cached("SELECT id, kind FROM nodes WHERE file_path = ?1")?
+            .query_map([&file.path], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+
+        // All of these come from the file's own text and return when it is parsed and enriched again
+        tx.prepare_cached(
+            r#"
+            DELETE FROM edges
+            WHERE src_id IN (SELECT id FROM nodes WHERE file_path = ?1)
+              AND provenance IN ('AST_EXTRACTED', 'INFERRED', 'AMBIGUOUS', 'UI_EXTRACTED', 'FRAMEWORK_RULE')
+            "#,
+        )?
+        .execute([&file.path])?;
+        // What a compiler confirmed holds for the text it has read. An upgrade parses the same text again.
+        if old_hash.is_some_and(|hash| !hash.is_empty() && hash != file.content_hash) {
+            tx.prepare_cached(
+                r#"
+                DELETE FROM edges
+                WHERE provenance = 'COMPILER_VERIFIED'
+                  AND src_id IN (SELECT id FROM nodes WHERE file_path = ?1)
+                "#,
+            )?
+            .execute([&file.path])?;
+        }
+        tx.prepare_cached("DELETE FROM nodes WHERE file_path = ?1")?.execute([&file.path])?;
+        Self::upsert_file_in(tx, file)?;
+        Self::upsert_nodes_in_tx(tx, nodes)?;
+        Self::upsert_edges_in_tx(tx, edges)?;
+
+        let new_ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+        let removed = old_nodes.iter().filter(|(id, _)| !new_ids.contains(id.as_str()));
+        let mut delete_links = tx.prepare_cached(
+            r#"
+            DELETE FROM edges
+            WHERE (src_id = ?1 AND provenance IN ('COMPILER_VERIFIED', 'TICKET_SYNC'))
+               OR (dst_id = ?1 AND provenance = 'COMPILER_VERIFIED')
+            "#,
+        )?;
+        for (id, _) in removed {
+            delete_links.execute([id])?;
+        }
+
+        let old_symbols: HashSet<&str> = old_nodes
+            .iter()
+            .filter(|(_, kind)| NodeKind::parse(kind).is_code_symbol())
+            .map(|(id, _)| id.as_str())
+            .collect();
+        let new_symbols: HashSet<&str> =
+            nodes.iter().filter(|n| n.kind.is_code_symbol()).map(|n| n.id.as_str()).collect();
+        Ok(old_symbols != new_symbols)
+    }
+
+    /// Buttons link to their handlers by name, in any file.
+    fn requeue_ui_files(tx: &rusqlite::Transaction<'_>) -> Result<()> {
+        tx.prepare_cached(
+            "UPDATE files SET enriched_hash = '' WHERE path LIKE '%.tsx' OR path LIKE '%.jsx'",
+        )?
+        .execute([])?;
+        Ok(())
+    }
+
+    /// Flags work to do. Each value is unique, so that whoever did the work can tell whether more came
+    /// in meanwhile.
+    fn set_token(tx: &rusqlite::Transaction<'_>, key: &str) -> Result<()> {
+        tx.prepare_cached("INSERT OR REPLACE INTO meta(key, value) VALUES (?1, hex(randomblob(8)))")?
+            .execute([key])?;
+        Ok(())
+    }
+
+    /// Set from the first changed or deleted file until [`Self::replace_cross_file_edges`] has run, also
+    /// when the process stopped in between.
+    pub fn stale_cross_file_edges(&self) -> Result<Option<String>> {
+        self.get_meta(CROSS_FILE_EDGES_STALE)
+    }
+
+    /// Replaces the edges that are resolved between files, in one step for concurrent readers. Changes
+    /// nothing and returns false if files changed after `token` was read.
+    pub fn replace_cross_file_edges(&mut self, token: &str, edges: &[Edge]) -> Result<bool> {
+        let tx = self.conn.transaction()?;
+        let is_current = tx.execute(
+            "DELETE FROM meta WHERE key = ?1 AND value = ?2",
+            [CROSS_FILE_EDGES_STALE, token],
+        )? == 1;
+        if !is_current {
+            return Ok(false);
+        }
+        tx.execute(
+            r#"
+            DELETE FROM edges
+            WHERE kind IN ('IMPORTS', 'CALLS', 'EXTENDS', 'IMPLEMENTS', 'TESTS')
+              AND provenance IN ('AST_EXTRACTED', 'INFERRED', 'AMBIGUOUS')
+            "#,
+            [],
+        )?;
+        Self::upsert_edges_in_tx(&tx, edges)?;
+        tx.commit()?;
+        self.mark_changed()?;
+        Ok(true)
+    }
+
+    /// Tells other processes that the graph changed. They compare [`Self::last_change`].
+    pub fn mark_changed(&self) -> Result<()> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        self.set_meta(LAST_CHANGE, &now.as_nanos().to_string())
+    }
+
+    pub fn last_change(&self) -> Result<Option<String>> {
+        self.get_meta(LAST_CHANGE)
+    }
+
+    /// Removes a file with its nodes, refs, external links and incident edges.
     pub fn delete_file(&mut self, file_path: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
+        Self::set_token(&tx, CROSS_FILE_EDGES_STALE)?;
+        Self::set_token(&tx, ENRICHMENT_PENDING)?;
+        Self::requeue_files_sharing_nodes(&tx, file_path)?;
+        Self::requeue_ui_files(&tx)?;
         tx.execute(
             r#"
             DELETE FROM edges
@@ -343,10 +559,23 @@ impl GraphStore {
     pub fn upsert_nodes_in_tx(tx: &rusqlite::Transaction<'_>, nodes: &[Node]) -> Result<()> {
         let mut stmt = tx.prepare_cached(
             r#"
-            INSERT OR REPLACE INTO nodes(
+            INSERT INTO nodes(
                 id, kind, name, qualified_name, file_path, start_line, end_line,
                 signature, docstring, summary, content_hash, community_id, metrics_json
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+            ON CONFLICT(id) DO UPDATE SET
+                kind = excluded.kind,
+                name = excluded.name,
+                qualified_name = excluded.qualified_name,
+                file_path = excluded.file_path,
+                start_line = excluded.start_line,
+                end_line = excluded.end_line,
+                signature = excluded.signature,
+                docstring = excluded.docstring,
+                summary = excluded.summary,
+                content_hash = excluded.content_hash,
+                community_id = excluded.community_id,
+                metrics_json = excluded.metrics_json
             "#,
         )?;
         for n in nodes {
@@ -369,6 +598,36 @@ impl GraphStore {
         Ok(())
     }
 
+    /// Writes nodes that describe the first use of something, such as a ticket in a comment. A node that
+    /// is known from an earlier place, or that `is_from_elsewhere`, stays as it is. One that only the
+    /// product manifest mentions is replaced.
+    pub fn upsert_first_uses_in_tx(
+        tx: &rusqlite::Transaction<'_>,
+        nodes: impl IntoIterator<Item = Node>,
+        is_from_elsewhere: impl Fn(&Node) -> bool,
+    ) -> Result<()> {
+        let mut find = tx.prepare_cached(
+            r#"
+            SELECT id, kind, name, qualified_name, file_path, start_line, end_line,
+                   signature, docstring, summary, content_hash, community_id, metrics_json
+            FROM nodes WHERE id = ?1
+            "#,
+        )?;
+        let mut to_write = Vec::new();
+        for n in nodes {
+            let known = find.query_row([&n.id], row_to_node).optional()?;
+            let is_kept = known.is_some_and(|known| {
+                known.file_path != PRODUCT_MANIFEST_PATH
+                    && (is_from_elsewhere(&known)
+                        || (&known.file_path, known.start_line) < (&n.file_path, n.start_line))
+            });
+            if !is_kept {
+                to_write.push(n);
+            }
+        }
+        Self::upsert_nodes_in_tx(tx, &to_write)
+    }
+
     pub fn upsert_edges(&mut self, edges: &[Edge]) -> Result<()> {
         let tx = self.conn.transaction()?;
         Self::upsert_edges_in_tx(&tx, edges)?;
@@ -377,11 +636,17 @@ impl GraphStore {
     }
 
     pub fn upsert_edges_in_tx(tx: &rusqlite::Transaction<'_>, edges: &[Edge]) -> Result<()> {
+        // A guess never replaces what a compiler confirmed
         let mut stmt = tx.prepare_cached(
             r#"
-            INSERT OR REPLACE INTO edges(
+            INSERT INTO edges(
                 src_id, dst_id, kind, provenance, confidence, line, metadata_json
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            ON CONFLICT(src_id, dst_id, kind, line) DO UPDATE SET
+                provenance = excluded.provenance,
+                confidence = excluded.confidence,
+                metadata_json = excluded.metadata_json
+            WHERE provenance != 'COMPILER_VERIFIED' OR excluded.provenance = 'COMPILER_VERIFIED'
             "#,
         )?;
         for e in edges {
@@ -433,26 +698,7 @@ impl GraphStore {
             "DELETE FROM edges WHERE provenance = ?1",
             [provenance.as_str()],
         )?;
-        {
-            let mut stmt = tx.prepare_cached(
-                r#"
-                INSERT OR REPLACE INTO edges(
-                    src_id, dst_id, kind, provenance, confidence, line, metadata_json
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                "#,
-            )?;
-            for e in edges {
-                stmt.execute(params![
-                    e.src_id,
-                    e.dst_id,
-                    e.kind.as_str(),
-                    e.provenance.as_str(),
-                    e.confidence,
-                    e.line,
-                    e.metadata_json,
-                ])?;
-            }
-        }
+        Self::upsert_edges_in_tx(&tx, edges)?;
         tx.commit()?;
         Ok(())
     }
@@ -569,7 +815,7 @@ impl GraphStore {
             let placeholders = vec!["?"; chunk.len()].join(",");
             let sql = format!(
                 "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json \
-                 FROM edges WHERE src_id IN ({placeholders})"
+                 FROM edges WHERE src_id IN ({placeholders}) ORDER BY src_id, dst_id, kind, line"
             );
             let mut stmt = self.conn.prepare(&sql)?;
             let params_iter = rusqlite::params_from_iter(chunk.iter().map(|s| s.as_str()));
@@ -585,7 +831,7 @@ impl GraphStore {
 
     pub fn list_edges_by_kind(&self, kind: &EdgeKind) -> Result<Vec<Edge>> {
         let mut stmt = self.conn.prepare(
-            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges WHERE kind = ?1",
+            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges WHERE kind = ?1 ORDER BY src_id, dst_id, kind, line",
         )?;
         let rows = stmt
             .query_map([kind.as_str()], row_to_edge)?
@@ -762,7 +1008,7 @@ impl GraphStore {
 
     pub fn list_edges(&self) -> Result<Vec<Edge>> {
         let mut stmt = self.conn.prepare(
-            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges",
+            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges ORDER BY src_id, dst_id, kind, line",
         )?;
         let rows = stmt
             .query_map([], row_to_edge)?
@@ -792,7 +1038,7 @@ impl GraphStore {
 
     pub fn neighbors_out(&self, src_id: &str) -> Result<Vec<Edge>> {
         let mut stmt = self.conn.prepare(
-            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges WHERE src_id = ?1",
+            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges WHERE src_id = ?1 ORDER BY src_id, dst_id, kind, line",
         )?;
         let rows = stmt
             .query_map([src_id], row_to_edge)?
@@ -802,7 +1048,7 @@ impl GraphStore {
 
     pub fn neighbors_in(&self, dst_id: &str) -> Result<Vec<Edge>> {
         let mut stmt = self.conn.prepare(
-            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges WHERE dst_id = ?1",
+            "SELECT src_id, dst_id, kind, provenance, confidence, line, metadata_json FROM edges WHERE dst_id = ?1 ORDER BY src_id, dst_id, kind, line",
         )?;
         let rows = stmt
             .query_map([dst_id], row_to_edge)?
@@ -810,7 +1056,7 @@ impl GraphStore {
         Ok(rows)
     }
 
-    /// Hybrid FTS5 BM25 + exact-name boost lookup. Never fails on punctuation in queries.
+    /// Full-text search with exact names first. Punctuation in the query is safe.
     pub fn locate(
         &self,
         query: &str,
@@ -827,7 +1073,6 @@ impl GraphStore {
         let mut hits: Vec<LocateHit> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
 
-        // 1. Exact ID or exact name match boost first
         {
             let mut stmt = self.conn.prepare(
                 r#"
@@ -853,7 +1098,6 @@ impl GraphStore {
             }
         }
 
-        // 2. FTS5 BM25 search
         if !fts_expr.is_empty() {
             let sql = r#"
                 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path, n.start_line, n.end_line,
@@ -876,7 +1120,7 @@ impl GraphStore {
                     if kind_filter.map(|k| &node.kind == k).unwrap_or(true)
                         && seen.insert(node.id.clone())
                     {
-                        // bm25() in SQLite is negative for better matches; invert to positive score
+                        // `bm25()` is negative, and lower is better
                         let score = (50.0 - bm25_rank).max(1.0);
                         hits.push(LocateHit { node, score });
                     }
@@ -884,15 +1128,22 @@ impl GraphStore {
             }
         }
 
-        // 3. Fallback LIKE substring match if still under limit
-        if hits.len() < limit {
-            let pattern = format!("%{}%", trimmed.to_ascii_lowercase());
+        // Substring match, for what the tokenizer splits differently
+        if hits.len() < limit && trimmed.chars().any(|c| c.is_alphanumeric()) {
+            let escaped = trimmed
+                .to_lowercase()
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            let pattern = format!("%{escaped}%");
             let mut stmt = self.conn.prepare(
                 r#"
                 SELECT id, kind, name, qualified_name, file_path, start_line, end_line,
                        signature, docstring, summary, content_hash, community_id, metrics_json
                 FROM nodes
-                WHERE lower(name) LIKE ?1 OR lower(qualified_name) LIKE ?1 OR lower(file_path) LIKE ?1
+                WHERE lower(name) LIKE ?1 ESCAPE '\'
+                   OR lower(qualified_name) LIKE ?1 ESCAPE '\'
+                   OR lower(file_path) LIKE ?1 ESCAPE '\'
                 LIMIT ?2
                 "#,
             )?;
@@ -916,7 +1167,7 @@ impl GraphStore {
         Ok(hits)
     }
 
-    /// Recursive CTE k-hop forward traversal (`src -> dst`).
+    /// Everything reachable from `src` within k hops.
     pub fn traverse_forward(
         &self,
         start_id: &str,
@@ -955,7 +1206,7 @@ impl GraphStore {
         Ok(filter_traversal_by_kinds(rows, allowed_kinds))
     }
 
-    /// Recursive CTE k-hop reverse traversal (`dst <- src`, i.e., callers/dependents).
+    /// Callers and dependents within k hops.
     pub fn traverse_reverse(
         &self,
         target_id: &str,
@@ -994,7 +1245,7 @@ impl GraphStore {
         Ok(filter_traversal_by_kinds(rows, allowed_kinds))
     }
 
-    /// Bounded recursive CTE dependency path search used by `.codegraph/policy.yaml` `forbid_paths`.
+    /// Dependency path search for `forbid_paths` in `.codegraph/policy.yaml`.
     pub fn find_bounded_dependency_paths(
         &self,
         start_id: &str,
@@ -1045,7 +1296,7 @@ impl GraphStore {
         Ok(out)
     }
 
-    /// Shortest directed path using BFS backed by indexed adjacency queries.
+    /// Shortest directed path.
     pub fn shortest_path(
         &self,
         from_id: &str,

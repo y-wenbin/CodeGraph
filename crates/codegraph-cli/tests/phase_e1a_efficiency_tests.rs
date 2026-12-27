@@ -13,7 +13,7 @@ fn phase_e1a_backtest_v2_to_v3_lossless_schema_migration() {
     let dir = tempdir().unwrap();
     let db_path = dir.path().join("legacy_v2.db");
 
-    // 1. Create DB and simulate a pre-v3 (v2) database without `enriched_hash` or `file_refs`
+    // Create DB and simulate a pre-v3 (v2) database without `enriched_hash` or `file_refs`
     {
         let mut store = GraphStore::open(&db_path).unwrap();
         let file = FileRecord {
@@ -60,7 +60,7 @@ fn phase_e1a_backtest_v2_to_v3_lossless_schema_migration() {
         store.set_meta("schema_version", "2").unwrap();
     }
 
-    // 2. Reopen with v3 -> must migrate losslessly in place
+    // Reopen with v3 -> must migrate in place
     let store = GraphStore::open(&db_path).unwrap();
     assert_eq!(
         store.get_meta("schema_version").unwrap().as_deref(),
@@ -163,7 +163,7 @@ export function shipParcel(w: number) { logInfo("ship"); return pickBox(w); }
     index_repository(&repo, &mut store, false).unwrap();
     build_hierarchical_clusters(&mut store).unwrap();
 
-    // 1. Level-0 domains must now report real cohesion (> 0.0, not hardcoded 0.0!)
+    // Level-0 domains must now report real cohesion (> 0.0, not hardcoded 0.0)
     let comms = store.list_communities().unwrap();
     let level0: Vec<_> = comms.iter().filter(|c| c.level == 0).collect();
     assert!(level0.len() >= 3);
@@ -176,11 +176,11 @@ export function shipParcel(w: number) { logInfo("ship"); return pickBox(w); }
         );
     }
 
-    // 2. `is_hub` must be persisted in `nodes.metrics_json` for `logInfo`
+    // `is_hub` must be persisted in `nodes.metrics_json` for `logInfo`
     let log_node = store.locate("logInfo", None, 1).unwrap()[0].node.clone();
     assert!(node_is_hub(&log_node), "expected logInfo to have is_hub=true persisted");
 
-    // 3. `trace_flow` skips persisted utility hub while still reaching real callees
+    // `trace_flow` skips persisted utility hub while still reaching real callees
     let flow = trace_flow(&store, "issueInvoice", 4).unwrap();
     assert!(flow.steps.iter().any(|s| s.to_name == "calcTax"));
     assert!(flow.steps.iter().any(|s| s.to_name == "calcSubtotal"));
@@ -189,7 +189,7 @@ export function shipParcel(w: number) { logInfo("ship"); return pickBox(w); }
         "trace_flow should skip persisted utility hub logInfo"
     );
 
-    // 4. `context_pack` works via indexed queries and deprioritizes utility hubs
+    // `context_pack` works via indexed queries and deprioritizes utility hubs
     let pack = context_pack(&store, "issueInvoice", ContextIntent::Edit, 2000).unwrap();
     assert!(pack.callees.iter().any(|c| c.name == "calcTax"));
 }
@@ -229,7 +229,7 @@ fn phase_e1a_forward_tightened_routes_symbol_resolution_and_config_limits() {
     )
     .unwrap();
 
-    // Unrelated module calls `parse()` without importing either AND tests `.get("/...")` false positives
+    // Unrelated module calls `parse()` without importing either and tests `.get("/...")` false positives
     std::fs::write(
         repo.join("mod_c/c.ts"),
         r#"
@@ -253,7 +253,7 @@ export function runApi(app: any, cache: Map<string, any>, headers: any) {
         "expected >512B file to be skipped via index.max_file_bytes"
     );
 
-    // Only `app.get("/api/orders", ...)` should be a route; `cache.get` and `headers.get` must NOT!
+    // Only `app.get("/api/orders", ...)` should be a route; `cache.get` and `headers.get` must not
     assert_eq!(
         fw.routes_found, 1,
         "expected exactly 1 real route (GET /api/orders), got {}",
@@ -263,7 +263,7 @@ export function runApi(app: any, cache: Map<string, any>, headers: any) {
     assert_eq!(routes.len(), 1);
     assert_eq!(routes[0].name, "GET /api/orders");
 
-    // Unimported ambiguous `parse()` in mod_c/c.ts must NOT blindly attach to mod_a/a.ts or mod_b/b.ts
+    // Unimported ambiguous `parse()` in mod_c/c.ts must not blindly attach to mod_a/a.ts or mod_b/b.ts
     let run_api = store.locate("runApi", None, 1).unwrap()[0].node.clone();
     let out_calls: Vec<_> = store
         .neighbors_out(&run_api.id)
@@ -401,10 +401,10 @@ export function refundOrder() {
         serde_json::from_slice(&out.stdout).expect("invalid CLI JSON")
     };
 
-    // 1. Initial full index
+    // Initial full index
     run_cli(&["index", "--no-git", "--compact"]);
 
-    // 2. Edit CheckoutPage.tsx WITHOUT running `codegraph index` again
+    // Edit CheckoutPage.tsx without running `codegraph index` again
     std::fs::write(
         repo.join("web/CheckoutPage.tsx"),
         r#"export function submitOrder() {
@@ -419,7 +419,7 @@ export function CheckoutPage() {
     )
     .unwrap();
 
-    // Bug 7: CLI `trace-ux` must retain UI element, HTTP route, and DB table after edit
+    // CLI `trace-ux` must retain UI element, HTTP route, and DB table after edit
     let ux = run_cli(&["trace-ux", "Pay Now", "--compact"]);
     let steps = ux["steps"].as_array().expect("trace-ux steps array");
     assert!(
@@ -431,7 +431,7 @@ export function CheckoutPage() {
         "table link lost after edit: {ux}"
     );
 
-    // Bug 8: Cross-file Figma Code Connect link on edited CheckoutPage must survive
+    // Cross-file Figma Code Connect link on edited CheckoutPage must survive
     let store = GraphStore::open(&repo.join(".codegraph/graph.db")).unwrap();
     let design_edges: Vec<_> = store
         .list_edges()
@@ -473,7 +473,7 @@ export function CheckoutPage() {
     );
     drop(store);
 
-    // Bug 9: CLI `annotate` with short symbol name must appear in `context`
+    // CLI `annotate` with short symbol name must appear in `context`
     let ann = run_cli(&[
         "annotate",
         "refundOrder",

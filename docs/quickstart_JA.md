@@ -2,7 +2,7 @@
 
 [English](quickstart.md) · [简体中文](quickstart_ZH.md) · **日本語**
 
-このガイドは約 10 分で終わります。最後には、インデックス済みのリポジトリ、接続済みのコーディングエージェント、CI ルール 1 つがそろいます。
+CodeGraph は、あなたとエージェントのための、無料・システム非依存・ローカル完結の知識グラフです。このガイドは約 10 分で終わります。最後には、インデックス済みのリポジトリ、接続済みのコーディングエージェント、CI ルール 1 つがそろいます。
 
 ## 始める前に
 
@@ -15,6 +15,16 @@
 ソースからビルドする場合は、Rust 1.80 以降、Node 20 以降、pnpm も必要です。
 
 ## 1. CodeGraph をインストールする
+
+**コーディングエージェントに頼む**
+
+```text
+https://github.com/y-wenbin/CodeGraph から CodeGraph をインストールして
+```
+
+![Claude Code に CodeGraph のインストールを頼む](assets/gifs/install.gif)
+
+自分でインストールする場合は、次のいずれかのコマンドを使います。
 
 **macOS と Linux**
 
@@ -70,7 +80,9 @@ git commit -m "Start the demo"
 codegraph index
 ```
 
-![codegraph index がファイルを読み取り、概要を表示する](assets/gifs/quickstart.gif)
+コーディングエージェントを接続済みなら、自分の言葉で頼むこともできます。
+
+![Claude Code に知識グラフの作成を頼み、Explorer が開くまで](assets/gifs/quickstart.gif)
 
 CodeGraph が書き込むデータベースは `.codegraph/graph.db` の 1 つだけです。git の無視対象にも登録するので、誤ってコミットすることはありません。
 
@@ -123,6 +135,7 @@ codegraph context saveOrderRecord
 | Claude Code | `claude mcp add --scope user codegraph -- codegraph mcp` |
 | Codex | `codex mcp add codegraph -- codegraph mcp` |
 | Cursor | `codegraph setup --harness cursor --scope project` |
+| VS Code / Copilot | `codegraph setup --harness vscode --scope global` |
 | OpenCode | `codegraph setup --harness opencode --scope global` |
 | Antigravity | `codegraph setup --harness antigravity --scope global` |
 | DeepSeek Harness | `codegraph setup --harness deepseek-harness --scope project` |

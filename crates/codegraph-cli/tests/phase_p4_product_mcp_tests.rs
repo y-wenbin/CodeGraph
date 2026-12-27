@@ -25,7 +25,7 @@ fn phase_p4_backtest_pure_code_repo_adapts_with_zero_product_noise() {
     index_repository(&rust_repo, &mut store, false).unwrap();
     let bundle = run_adaptive_enrichment(&rust_repo, &mut store, None).unwrap();
 
-    // Pure Rust library repo: NO UI, NO prototypes, NO product manifest
+    // Pure Rust library repo: no UI, no prototypes, no product manifest
     assert!(!bundle.capabilities.has_ui_layer);
     assert!(!bundle.capabilities.has_product_manifest);
     assert!(bundle.capabilities.design_sources.is_empty());
@@ -53,7 +53,7 @@ fn phase_p4_backtest_pure_code_repo_adapts_with_zero_product_noise() {
         "layer_not_present"
     );
 
-    // MCP `context_pack` omits `product_context` completely (zero wasted tokens!)
+    // MCP `context_pack` omits `product_context` completely (zero wasted tokens)
     let ctx = handle_jsonrpc_request(
         &rust_repo,
         &mut store,
@@ -94,7 +94,7 @@ fn phase_p4_forward_full_product_demo_design_to_db_and_reverse_impact() {
     assert!(bundle.capabilities.design_sources.contains(&"figma".to_string()));
     assert!(bundle.capabilities.ticket_sources.contains(&"lark_bitable".to_string()));
 
-    // 1. MCP `trace_ux("Pay Now")`: FULL Click-to-Database trace crossing HTTP boundary!
+    // MCP `trace_ux("Pay Now")`: full Click-to-Database trace crossing HTTP boundary
     let ux = handle_jsonrpc_request(
         &demo_repo,
         &mut store,
@@ -129,8 +129,8 @@ fn phase_p4_forward_full_product_demo_design_to_db_and_reverse_impact() {
     assert!(step_names.contains(&"orders"), "steps={step_names:?}");
     assert!(step_names.contains(&"order.created"), "steps={step_names:?}");
 
-    // 2. Reverse Product Impact: changing backend `saveOrderRecord` MUST surface Pay Now button,
-    //    linked prototypes, Express Checkout feature, and LARK-88 ticket!
+    // Reverse Product Impact: changing backend `saveOrderRecord` must surface Pay Now button,
+    //    linked prototypes, Express Checkout feature, and LARK-88 ticket
     let imp = handle_jsonrpc_request(
         &demo_repo,
         &mut store,
@@ -158,7 +158,7 @@ fn phase_p4_forward_full_product_demo_design_to_db_and_reverse_impact() {
         .any(|t| t["name"] == "LARK-88"));
     assert!(!imp_data["affected_prototypes"].as_array().unwrap().is_empty());
 
-    // 3. MCP `ticket_context("LARK-88")` + natural language search ("idempotency")
+    // MCP `ticket_context("LARK-88")` + natural language search ("idempotency")
     let tk = handle_jsonrpc_request(
         &demo_repo,
         &mut store,
@@ -171,7 +171,7 @@ fn phase_p4_forward_full_product_demo_design_to_db_and_reverse_impact() {
     assert!(!tk_data["linked_features"].as_array().unwrap().is_empty());
     assert!(!tk_data["linked_symbols"].as_array().unwrap().is_empty());
 
-    // 4. MCP `feature_coverage` verifies E2E coverage & flag tracking
+    // MCP `feature_coverage` verifies E2E coverage & flag tracking
     let cov = handle_jsonrpc_request(
         &demo_repo,
         &mut store,

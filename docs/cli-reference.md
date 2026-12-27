@@ -12,10 +12,18 @@ Run `codegraph --help` or `codegraph <command> --help` to see the options in you
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| `--repo <path>` | Selects the repository | The nearest folder with `.git` or `.codegraph` |
+| `--repo <repository>` | Selects the repository by path, by `repo_id`, or by name if only one has that name | The [repository around the current folder](#which-folder-counts-as-the-repository) |
 | `--db <path>` | Uses a different database file | `.codegraph/graph.db` |
 | `--central-store` | Keeps the database in `~/.codegraph/repos/`, so your repository stays clean | Off |
 | `--compact` | Prints JSON on one line | Off |
+
+## Which folder counts as the repository?
+
+CodeGraph uses the same rule for the current folder, `--repo`, `CODEGRAPH_REPO`, the `repo` argument of an MCP tool, and the folders that your coding tool has open:
+
+1. The path must exist. CodeGraph does not create it.
+2. From there, CodeGraph goes up to the nearest folder with `.git`, or with a `.codegraph` folder that you put files in, such as `config.yaml`. A subfolder of a repository therefore uses the graph of the whole repository. Without either, CodeGraph uses the folder itself.
+3. It refuses your home folder, the folders above it, and the root of the disk, because they hold much more than one project.
 
 ## Which command do I need?
 
@@ -303,6 +311,7 @@ Starts the [Explorer](explorer.md).
 | --- | --- |
 | `--host <address>` | `127.0.0.1` |
 | `--port <n>` | 7420 |
+| `--allow-host <name>` | None. Also accepts requests for this host name. You can repeat it. |
 | `--ui-dist <folder>` | The Explorer inside the binary. Use this option only to develop the Explorer. |
 
 ### `mcp`
@@ -314,14 +323,15 @@ Starts the MCP server for one agent. Your coding tool normally runs this command
 | `--transport stdio` or `--transport http` | `stdio` |
 | `--host <address>` | `127.0.0.1` (HTTP only) |
 | `--port <n>` | 7421 (HTTP only) |
+| `--allow-host <name>` | None. Also accepts requests for this host name (HTTP only). You can repeat it. |
 | `--read-only` | Off. When it is on, agents cannot write notes or facts. |
 
 ### `daemon`
 
-Starts one MCP server over HTTP for all your repositories. It accepts `--host`, `--port` and `--read-only`.
+Starts one MCP server over HTTP for all your repositories. It accepts `--host`, `--port`, `--allow-host` and `--read-only`.
 
 > [!WARNING]
-> The servers have no login. Keep the default address, `127.0.0.1`, unless you control the network.
+> The servers have no login. Keep the default address, `127.0.0.1`. To use them from another computer, see [Remote access](mcp-reference.md#remote-access).
 
 ---
 
@@ -339,10 +349,13 @@ codegraph setup --harness auto --scope global --dry-run
 | --- | --- |
 | `--harness <name>` | `auto`, which finds the tools that you have |
 | `--scope global` or `--scope project` | `global` |
-| `--binary <path>` | `codegraph` |
+| `--binary <path>` | `codegraph` when it is on your `PATH`. If it is not, the full path of the program you are running, or `npx` with `--scope project`. |
+| `--npx` | Off. When it is on, your tools start CodeGraph with `npx -y @y-wenbin/codegraph`, so you do not have to install it. |
 | `--dry-run` | Off. When it is on, CodeGraph lists the changes and writes nothing. |
 
-The names are `claude-code`, `codex`, `cursor`, `opencode`, `antigravity`, `deepseek-harness`, `generic-mcp` and `shell-agent`.
+The names are `claude-code`, `codex`, `cursor`, `vscode`, `opencode`, `antigravity`, `deepseek-harness`, `generic-mcp` and `shell-agent`.
+
+If a settings file is not plain JSON, for example because it has comments, `setup` does not change it. It prints the lines to add, sets up your other tools, and ends with exit code 1.
 
 ### `doctor`
 

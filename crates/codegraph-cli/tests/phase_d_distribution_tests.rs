@@ -4,7 +4,7 @@ use codegraph_cli::security::{is_repo_trusted, trust_repo, untrust_repo};
 use codegraph_cli::server::{spawn_ephemeral_server, ServerConfig};
 use codegraph_cli::setup::{run_doctor, run_setup, HarnessTarget, InstallScope};
 use codegraph_cli::workspace::{
-    build_repo_identity, compute_repo_id, list_registered_repos, prune_missing_repos, StorageMode,
+    build_repo_identity, compute_repo_id, list_registered_repos, prune_missing_repos, RepoRoot, StorageMode,
 };
 use codegraph_parser::{discover_source_files, index_repository, sync_dirty_files};
 use codegraph_store::GraphStore;
@@ -132,7 +132,7 @@ fn phase_d1_embedded_ui_serves_without_external_dist_dir() {
         index_repository(&repo, &mut store, false).unwrap();
     }
 
-    // ui_dist_dir = None -> MUST serve directly from compiled-in embedded bytes!
+    // ui_dist_dir = None -> must serve directly from compiled-in embedded bytes
     let handle = spawn_ephemeral_server(ServerConfig {
         repo_root: repo,
         db_path,
@@ -177,7 +177,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
     let dir = tempdir().unwrap();
     let cg_home = dir.path().join("cg_home");
 
-    // Two distinct repos on the same device sharing the EXACT same folder name (`api`)!
+    // Two distinct repos on the same device sharing the exact same folder name (`api`)
     let work_api = dir.path().join("work/api");
     let personal_api = dir.path().join("personal/api");
     std::fs::create_dir_all(work_api.join("src")).unwrap();
@@ -194,7 +194,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
     )
     .unwrap();
 
-    // Initialize git in work/api to verify `.git/info/exclude` keeps `git status` clean!
+    // Initialize git in work/api to verify `.git/info/exclude` keeps `git status` clean
     run_git(&work_api, &["init"]);
     run_git(&work_api, &["config", "user.email", "143581456+y-wenbin@users.noreply.github.com"]);
     run_git(&work_api, &["config", "user.name", "y-wenbin"]);
@@ -208,7 +208,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         "two repos named `api` in different directories MUST have distinct repo_ids"
     );
 
-    // One global McpSession serves BOTH repos cleanly with zero cross-contamination
+    // One global McpSession serves both repos without mixing them up
     let mut session = McpSession::new(
         work_api.clone(),
         false,
@@ -217,7 +217,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         None,
     );
 
-    // 1. First query on unindexed work/api auto-bootstraps DB and keeps git status clean
+    // First query on unindexed work/api auto-bootstraps DB and keeps git status clean
     let resp1 = session
         .handle_request(&json!({
             "jsonrpc": "2.0",
@@ -235,7 +235,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         "auto-bootstrapping .codegraph/graph.db must NOT dirty git status: `{git_status}`"
     );
 
-    // 2. Query personal/api via per-call `repo` override inside the SAME MCP session
+    // Query personal/api via per-call `repo` override inside the same MCP session
     let resp2 = session
         .handle_request(&json!({
             "jsonrpc": "2.0",
@@ -254,7 +254,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
     assert_eq!(sc2["repo_context"]["repo_id"], personal_id);
     assert!(!sc2["data"].as_array().unwrap().is_empty());
 
-    // Confirm zero cross-contamination: `billingCharge` must NOT exist in personal/api
+    // `billingCharge` must not exist in personal/api
     let cross = session
         .handle_request(&json!({
             "jsonrpc": "2.0",
@@ -271,7 +271,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         .unwrap()
         .is_empty());
 
-    // 3. Switch active root dynamically via `roots/set` using file:// URI
+    // Switch active root dynamically via `roots/set` using file:// URI
     let canon_personal = personal_api
         .canonicalize()
         .unwrap()
@@ -293,7 +293,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         .unwrap();
     assert_eq!(sw["result"]["active_repo_id"], personal_id);
 
-    // Now default `locate` (no `repo` arg) automatically targets personal/api!
+    // Now default `locate` (no `repo` arg) automatically targets personal/api
     let resp_after_switch = session
         .handle_request(&json!({
             "jsonrpc": "2.0",
@@ -311,7 +311,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         .unwrap()
         .is_empty());
 
-    // 4. `list_repos` lists both distinct repos on the device
+    // `list_repos` lists both distinct repos on the device
     let listed = session
         .handle_request(&json!({
             "jsonrpc": "2.0",
@@ -325,11 +325,11 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         .unwrap();
     assert_eq!(reg_repos.len(), 2);
 
-    // 5. Central storage mode writes ZERO files inside the repository directory
+    // Central storage mode writes zero files inside the repository directory
     let clean_repo = dir.path().join("clean_central");
     std::fs::create_dir_all(clean_repo.join("src")).unwrap();
     std::fs::write(clean_repo.join("src/lib.rs"), "pub fn pure_fn() -> u32 { 7 }\n").unwrap();
-    let central_ident = build_repo_identity(&clean_repo, None, StorageMode::Central, &cg_home);
+    let central_ident = build_repo_identity(&RepoRoot::locate(&clean_repo).unwrap(), None, StorageMode::Central, &cg_home);
     assert!(central_ident.db_path.starts_with(&cg_home));
     {
         let mut central_session = McpSession::new(
@@ -357,7 +357,7 @@ fn phase_d1_multi_repo_same_device_isolation_roots_and_central_store() {
         "central storage mode must not create .codegraph inside the repo"
     );
 
-    // 6. Prune removes deleted directories from device registry cleanly
+    // Prune removes deleted directories from device registry cleanly
     std::fs::remove_dir_all(&clean_repo).unwrap();
     assert_eq!(prune_missing_repos(&cg_home).unwrap(), 1);
     assert_eq!(list_registered_repos(&cg_home).len(), 2);
@@ -419,7 +419,7 @@ fn phase_d1_streamable_http_mcp_prompts_resources_and_readonly() {
         .unwrap()
         .is_empty());
 
-    // Read-only mode MUST reject `annotate`
+    // Read-only mode must reject `annotate`
     let (st_ann, _, ann) = http_call(
         handle.addr,
         "POST",
@@ -442,7 +442,7 @@ fn phase_d1_streamable_http_mcp_prompts_resources_and_readonly() {
 fn phase_d2_all_harness_manifests_and_antigravity_schema_valid() {
     let root = workspace_root();
 
-    // 1. Claude Code manifests
+    // Claude Code manifests
     let cc_plugin: Value =
         serde_json::from_str(&std::fs::read_to_string(root.join(".claude-plugin/plugin.json")).unwrap())
             .unwrap();
@@ -457,14 +457,14 @@ fn phase_d2_all_harness_manifests_and_antigravity_schema_valid() {
 
     let mcp_root: Value =
         serde_json::from_str(&std::fs::read_to_string(root.join(".mcp.json")).unwrap()).unwrap();
-    assert_eq!(mcp_root["mcpServers"]["codegraph"]["command"], "codegraph");
+    assert_eq!(mcp_root["mcpServers"]["codegraph"]["command"], "npx");
 
     let hooks: Value =
         serde_json::from_str(&std::fs::read_to_string(root.join("hooks/hooks.json")).unwrap())
             .unwrap();
     assert!(hooks["hooks"]["SessionStart"].is_array());
 
-    // 2. Google Antigravity strict plugin.json schema
+    // Google Antigravity strict plugin.json schema
     let agy_dir = root.join("plugins/antigravity");
     let agy: Value =
         serde_json::from_str(&std::fs::read_to_string(agy_dir.join("plugin.json")).unwrap())
@@ -493,14 +493,27 @@ fn phase_d2_all_harness_manifests_and_antigravity_schema_valid() {
     assert!(agy["suggestedPrompts"].as_array().unwrap().len() <= 3);
     assert!(agy_dir.join(agy["logo"].as_str().unwrap()).is_file());
     assert!(agy_dir.join("mcp_config.json").is_file());
+    assert!(agy_dir.join("hooks.json").is_file());
     assert!(agy_dir.join("rules/AGENTS.md").is_file());
 
-    // 3. Codex, OpenCode, Generic OSS, npm wrapper, and canonical skills
+    // Codex, OpenCode, Generic OSS, npm wrapper, and canonical skills
     let codex: Value = serde_json::from_str(
         &std::fs::read_to_string(root.join("plugins/codex/plugin.json")).unwrap(),
     )
     .unwrap();
-    assert!(codex["extensions"]["com.openai"]["mcpServers"]["codegraph"].is_object());
+    assert_eq!(codex["name"], "codegraph");
+    for file in [
+        "plugins/codex/mcp.json",
+        "plugins/codex/.mcp.json",
+        "plugins/codex/.codex-plugin/plugin.json",
+        ".agents/plugins/marketplace.json",
+        ".cursor-plugin/marketplace.json",
+        "plugins/cursor/.cursor-plugin/plugin.json",
+        "plugins/cursor/README.md",
+        "server.json",
+    ] {
+        assert!(root.join(file).is_file(), "missing {file}");
+    }
     assert!(root.join("plugins/opencode/opencode.snippet.jsonc").is_file());
     assert!(root.join("plugins/cursor/mcp.json").is_file());
     assert!(root.join("plugins/cursor/rules/codegraph.mdc").is_file());
@@ -525,7 +538,7 @@ fn phase_d3_setup_all_harnesses_idempotent_and_doctor_ok() {
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&repo).unwrap();
 
-    // Pre-populate existing configs to verify non-destructive merging!
+    // Pre-populate existing configs to verify non-destructive merging
     std::fs::write(
         repo.join(".mcp.json"),
         r#"{"mcpServers":{"existing":{"command":"foo","args":[]}}}"#,
@@ -543,7 +556,7 @@ fn phase_d3_setup_all_harnesses_idempotent_and_doctor_ok() {
     )
     .unwrap();
 
-    // Run twice for idempotency across every supported harness!
+    // Run twice for idempotency across every supported harness
     for _ in 0..2 {
         run_setup(HarnessTarget::ClaudeCode, InstallScope::Project, &repo, Some(&home), "codegraph", false).unwrap();
         run_setup(HarnessTarget::ClaudeCode, InstallScope::Global, &repo, Some(&home), "codegraph", false).unwrap();
@@ -551,6 +564,7 @@ fn phase_d3_setup_all_harnesses_idempotent_and_doctor_ok() {
         run_setup(HarnessTarget::Codex, InstallScope::Global, &repo, Some(&home), "codegraph", false).unwrap();
         run_setup(HarnessTarget::OpenCode, InstallScope::Project, &repo, Some(&home), "codegraph", false).unwrap();
         run_setup(HarnessTarget::Cursor, InstallScope::Project, &repo, Some(&home), "codegraph", false).unwrap();
+        run_setup(HarnessTarget::VsCode, InstallScope::Global, &repo, Some(&home), "codegraph", false).unwrap();
         run_setup(HarnessTarget::DeepSeekHarness, InstallScope::Project, &repo, Some(&home), "codegraph", false).unwrap();
         run_setup(HarnessTarget::GenericMcp, InstallScope::Project, &repo, Some(&home), "codegraph", false).unwrap();
         run_setup(HarnessTarget::ShellAgent, InstallScope::Project, &repo, Some(&home), "codegraph", false).unwrap();
@@ -588,6 +602,11 @@ fn phase_d3_setup_all_harnesses_idempotent_and_doctor_ok() {
     assert!(repo.join(".cursor/rules/codegraph.mdc").is_file());
     assert!(repo.join(".cursor/skills/codegraph-orient/SKILL.md").is_file());
 
+    // VS Code / Copilot: portable user config + skills
+    let copilot: Value = serde_json::from_str(&std::fs::read_to_string(home.join(".copilot/mcp-config.json")).unwrap()).unwrap();
+    assert_eq!(copilot["mcpServers"]["codegraph"]["type"], "stdio");
+    assert!(home.join(".copilot/skills/codegraph-orient/SKILL.md").is_file());
+
     // DeepSeek harness: mcp.json + rules/AGENTS.md + skills
     assert!(repo.join(".deepseek/mcp.json").is_file());
     assert!(repo.join(".deepseek/rules/AGENTS.md").is_file());
@@ -606,6 +625,24 @@ fn phase_d3_setup_all_harnesses_idempotent_and_doctor_ok() {
 }
 
 #[test]
+fn setup_leaves_commented_configs_alone_and_still_configures_the_rest() {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("home");
+    std::fs::create_dir_all(home.join(".cursor")).unwrap();
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    let mine = "{\n  // work\n  \"mcpServers\": {\"github\": {\"command\": \"gh\"}}\n}\n";
+    std::fs::write(home.join(".cursor/mcp.json"), mine).unwrap();
+
+    let rep = run_setup(HarnessTarget::Auto, InstallScope::Global, dir.path(), Some(&home), "codegraph", false).unwrap();
+
+    assert_eq!(std::fs::read_to_string(home.join(".cursor/mcp.json")).unwrap(), mine);
+    let unfinished = rep.unfinished();
+    assert_eq!(unfinished.len(), 1);
+    assert!(unfinished[0].note.contains(r#""mcpServers""#), "the note says what to paste");
+    assert!(home.join(".codex/config.toml").is_file());
+}
+
+#[test]
 fn phase_d4_scale_codegraphignore_minified_guard_and_repo_trust() {
     let dir = tempdir().unwrap();
     let repo = dir.path().join("scale_repo");
@@ -613,21 +650,21 @@ fn phase_d4_scale_codegraphignore_minified_guard_and_repo_trust() {
     std::fs::create_dir_all(repo.join("src")).unwrap();
     std::fs::create_dir_all(repo.join("generated")).unwrap();
 
-    // 1. Security trust allowlist check
+    // Security trust allowlist check
     assert!(!is_repo_trusted(&repo, &cg_home));
     trust_repo(&repo, &cg_home).unwrap();
     assert!(is_repo_trusted(&repo, &cg_home));
     assert!(untrust_repo(&repo, &cg_home).unwrap());
     assert!(!is_repo_trusted(&repo, &cg_home));
 
-    // 2. `.codegraphignore`, minified bundle skip, and >1 MiB file size guard
+    // `.codegraphignore`, minified bundle skip, and >1 MiB file size guard
     std::fs::write(repo.join(".codegraphignore"), "generated/\n").unwrap();
     std::fs::write(repo.join("generated/auto.ts"), "export function skippedGen() {}\n").unwrap();
     std::fs::write(repo.join("src/vendor.min.js"), "function minifiedBlob(){}\n").unwrap();
     let huge = format!("// {}\nexport function hugeFile() {{}}\n", "x".repeat(1_100_000));
     std::fs::write(repo.join("src/huge.ts"), huge).unwrap();
 
-    // 3. Generate 220 real TypeScript modules (>200 triggers targeted large-repo incremental sync!)
+    // Generate 220 real TypeScript modules (>200 triggers targeted large-repo incremental sync)
     for i in 0..220 {
         std::fs::write(
             repo.join(format!("src/mod_{i}.ts")),
@@ -647,7 +684,7 @@ fn phase_d4_scale_codegraphignore_minified_guard_and_repo_trust() {
     let rep_init = index_repository(&repo, &mut store, false).unwrap();
     assert_eq!(rep_init.files_indexed, 220);
 
-    // Edit 1 file and verify targeted incremental sync is fast (<500ms) & zero-staleness!
+    // Edit 1 file and verify targeted incremental sync is fast (<500ms)
     std::fs::write(
         repo.join("src/mod_5.ts"),
         "import { handler_4 } from './mod_4';\nexport function handler_5_v2(v: number) { return handler_4(v) + 5; }\n",

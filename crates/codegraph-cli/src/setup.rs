@@ -1,9 +1,10 @@
 use crate::embedded_ui::has_embedded_ui;
+use crate::harness_config::{merge_codex_toml, merge_json, LaunchCommand, Merged};
 use crate::workspace::{list_registered_repos, user_home_dir};
 use anyhow::{anyhow, Result};
 use codegraph_store::GraphStore;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -26,6 +27,7 @@ pub enum HarnessTarget {
     Codex,
     OpenCode,
     Cursor,
+    VsCode,
     DeepSeekHarness,
     GenericMcp,
     ShellAgent,
@@ -40,11 +42,12 @@ impl HarnessTarget {
             "codex" | "openai-codex" => Ok(Self::Codex),
             "opencode" | "open-code" => Ok(Self::OpenCode),
             "cursor" => Ok(Self::Cursor),
+            "vscode" | "vs-code" | "copilot" | "github-copilot" => Ok(Self::VsCode),
             "deepseek" | "deepseek-harness" => Ok(Self::DeepSeekHarness),
             "generic" | "generic-mcp" | "mcp" => Ok(Self::GenericMcp),
             "shell" | "shell-agent" | "oss" => Ok(Self::ShellAgent),
             other => Err(anyhow!(
-                "unknown harness `{other}` (expected: auto, claude-code, antigravity, codex, opencode, cursor, deepseek-harness, generic-mcp, shell-agent)"
+                "unknown harness `{other}` (expected: auto, claude-code, antigravity, codex, opencode, cursor, vscode, deepseek-harness, generic-mcp, shell-agent)"
             )),
         }
     }
@@ -57,6 +60,7 @@ impl HarnessTarget {
             Self::Codex => "codex",
             Self::OpenCode => "opencode",
             Self::Cursor => "cursor",
+            Self::VsCode => "vscode",
             Self::DeepSeekHarness => "deepseek-harness",
             Self::GenericMcp => "generic-mcp",
             Self::ShellAgent => "shell-agent",
@@ -109,98 +113,194 @@ pub struct DoctorReport {
     pub codegraph_home: String,
 }
 
+const DETECTABLE: [HarnessTarget; 7] = [
+    HarnessTarget::ClaudeCode,
+    HarnessTarget::Antigravity,
+    HarnessTarget::Codex,
+    HarnessTarget::OpenCode,
+    HarnessTarget::Cursor,
+    HarnessTarget::VsCode,
+    HarnessTarget::DeepSeekHarness,
+];
+
+/// Harnesses that this person uses, or that the project has settings for.
 pub fn detect_installed_harnesses(home_dir: &Path, repo_root: &Path) -> Vec<HarnessTarget> {
-    let mut found = Vec::new();
-    if home_dir.join(".claude").is_dir()
-        || home_dir.join(".claude.json").is_file()
-        || repo_root.join(".claude").is_dir()
-    {
-        found.push(HarnessTarget::ClaudeCode);
+    let found = DETECTABLE
+        .into_iter()
+        .filter(|h| is_used_on_device(*h, home_dir) || is_used_in_repo(*h, repo_root))
+        .collect();
+    or_generic(found)
+}
+
+fn or_generic(found: Vec<HarnessTarget>) -> Vec<HarnessTarget> {
+    if found.is_empty() { vec![HarnessTarget::GenericMcp] } else { found }
+}
+
+fn is_used_on_device(harness: HarnessTarget, home: &Path) -> bool {
+    let has = |folder: &str| home.join(folder).is_dir();
+    match harness {
+        HarnessTarget::ClaudeCode => has(".claude") || home.join(".claude.json").is_file(),
+        HarnessTarget::Antigravity => has(".gemini/config"),
+        HarnessTarget::Codex => has(".codex"),
+        HarnessTarget::OpenCode => has(".config/opencode"),
+        HarnessTarget::Cursor => has(".cursor"),
+        HarnessTarget::VsCode => has(".vscode") || has(".copilot"),
+        HarnessTarget::DeepSeekHarness => has(".deepseek"),
+        _ => false,
     }
-    if home_dir.join(".gemini/config").is_dir() || repo_root.join(".agents").is_dir() {
-        found.push(HarnessTarget::Antigravity);
+}
+
+fn is_used_in_repo(harness: HarnessTarget, repo_root: &Path) -> bool {
+    let has = |folder: &str| repo_root.join(folder).is_dir();
+    match harness {
+        HarnessTarget::ClaudeCode => has(".claude"),
+        HarnessTarget::Antigravity => has_antigravity_files(repo_root),
+        HarnessTarget::Codex => has(".codex"),
+        HarnessTarget::OpenCode => has(".opencode"),
+        HarnessTarget::Cursor => has(".cursor"),
+        HarnessTarget::VsCode => has(".vscode"),
+        HarnessTarget::DeepSeekHarness => has(".deepseek"),
+        _ => false,
     }
-    if home_dir.join(".codex").is_dir() || repo_root.join(".codex").is_dir() {
-        found.push(HarnessTarget::Codex);
-    }
-    if home_dir.join(".config/opencode").is_dir() || repo_root.join(".opencode").is_dir() {
-        found.push(HarnessTarget::OpenCode);
-    }
-    if home_dir.join(".cursor").is_dir() || repo_root.join(".cursor").is_dir() {
-        found.push(HarnessTarget::Cursor);
-    }
-    if home_dir.join(".deepseek").is_dir() || repo_root.join(".deepseek").is_dir() {
-        found.push(HarnessTarget::DeepSeekHarness);
-    }
-    if found.is_empty() {
-        found.push(HarnessTarget::GenericMcp);
-    }
-    found
+}
+
+/// `.agents/` is shared: Codex reads `.agents/skills` and `.agents/plugins/marketplace.json` from it.
+fn has_antigravity_files(repo_root: &Path) -> bool {
+    let agents = repo_root.join(".agents");
+    let has_plugin_folder = fs::read_dir(agents.join("plugins"))
+        .is_ok_and(|entries| entries.flatten().any(|e| e.path().is_dir()));
+    has_plugin_folder || agents.join("rules").is_dir() || agents.join("mcp_config.json").is_file()
 }
 
 /// Installs/merges CodeGraph MCP configs, skills, and rules for one or all detected harnesses.
-/// All operations are idempotent and preserve existing user configurations.
+/// All operations are idempotent and preserve existing user configurations. A harness that cannot be
+/// configured is reported and does not stop the others.
 pub fn run_setup(
     target: HarnessTarget,
     scope: InstallScope,
     repo_root: &Path,
     home_override: Option<&Path>,
-    binary_cmd: &str,
+    launch: impl Into<LaunchCommand>,
     dry_run: bool,
 ) -> Result<SetupReport> {
+    let launch = &launch.into();
     let home = home_override
         .map(Path::to_path_buf)
         .unwrap_or_else(user_home_dir);
-    let targets = if target == HarnessTarget::Auto {
-        detect_installed_harnesses(&home, repo_root)
-    } else {
-        vec![target]
+    let targets = match (target, scope) {
+        // Settings that a team committed don't show what this person has installed
+        (HarnessTarget::Auto, InstallScope::Global) => or_generic(
+            DETECTABLE.into_iter().filter(|h| is_used_on_device(*h, &home)).collect(),
+        ),
+        (HarnessTarget::Auto, InstallScope::Project) => detect_installed_harnesses(&home, repo_root),
+        _ => vec![target],
     };
 
     let mut actions = Vec::new();
     for h in targets {
-        match h {
+        let configured = match h {
             HarnessTarget::ClaudeCode => {
-                setup_claude_code(scope, repo_root, &home, binary_cmd, dry_run, &mut actions)?;
+                setup_claude_code(scope, repo_root, &home, launch, dry_run, &mut actions)
             }
             HarnessTarget::Antigravity => {
-                setup_antigravity(scope, repo_root, &home, binary_cmd, dry_run, &mut actions)?;
+                setup_antigravity(scope, repo_root, &home, launch, dry_run, &mut actions)
             }
             HarnessTarget::Codex => {
-                setup_codex(scope, repo_root, &home, binary_cmd, dry_run, &mut actions)?;
+                setup_codex(scope, repo_root, &home, launch, dry_run, &mut actions)
             }
             HarnessTarget::OpenCode => {
-                setup_opencode(scope, repo_root, &home, binary_cmd, dry_run, &mut actions)?;
+                setup_opencode(scope, repo_root, &home, launch, dry_run, &mut actions)
             }
             HarnessTarget::Cursor => {
-                setup_cursor(scope, repo_root, &home, binary_cmd, dry_run, &mut actions)?;
+                setup_cursor(scope, repo_root, &home, launch, dry_run, &mut actions)
+            }
+            HarnessTarget::VsCode => {
+                setup_vscode(scope, repo_root, &home, launch, dry_run, &mut actions)
             }
             HarnessTarget::DeepSeekHarness => {
-                setup_deepseek_harness(scope, repo_root, &home, binary_cmd, dry_run, &mut actions)?;
+                setup_deepseek_harness(scope, repo_root, &home, launch, dry_run, &mut actions)
             }
             HarnessTarget::GenericMcp => {
-                setup_generic_mcp(repo_root, binary_cmd, dry_run, &mut actions)?;
+                // A `.codegraph` folder with files makes the folder around it a project
+                let base = if scope == InstallScope::Global { &home } else { repo_root };
+                setup_generic_mcp(base, launch, dry_run, &mut actions)
             }
             HarnessTarget::ShellAgent => {
-                setup_shell_agent(repo_root, binary_cmd, dry_run, &mut actions)?;
+                setup_shell_agent(repo_root, launch, dry_run, &mut actions)
             }
-            HarnessTarget::Auto => {}
+            HarnessTarget::Auto => Ok(()),
+        };
+        if let Err(e) = configured {
+            actions.push(SetupAction {
+                harness: h.as_str().into(),
+                path: String::new(),
+                action: "failed".into(),
+                note: format!("{e:#}"),
+            });
         }
     }
 
     Ok(SetupReport {
         scope,
-        binary: binary_cmd.to_string(),
+        binary: launch.shell_line(),
         dry_run,
         actions,
     })
+}
+
+/// Reports a merge, or tells the user what to paste when their file had to be left alone.
+fn merge_action(
+    harness: HarnessTarget,
+    path: &Path,
+    merged: Merged,
+    action: &str,
+    note: &str,
+    snippet: &str,
+) -> SetupAction {
+    let (action, note) = match merged {
+        Merged::Written => (action.to_string(), note.to_string()),
+        Merged::Skipped(why) => (
+            "skipped_left_unchanged".to_string(),
+            format!("Left your file unchanged: {why}. Add this to it yourself: {snippet}"),
+        ),
+    };
+    SetupAction {
+        harness: harness.as_str().into(),
+        path: path.to_string_lossy().to_string(),
+        action,
+        note,
+    }
+}
+
+impl SetupReport {
+    /// Harnesses that still need the user's attention.
+    pub fn unfinished(&self) -> Vec<&SetupAction> {
+        self.actions
+            .iter()
+            .filter(|a| a.action == "failed" || a.action == "skipped_left_unchanged")
+            .collect()
+    }
+}
+
+/// Merges `mcpServers.codegraph` into the config file at `path`.
+fn merge_mcp_servers(
+    harness: HarnessTarget,
+    path: &Path,
+    server: serde_json::Value,
+    note: &str,
+    dry_run: bool,
+) -> Result<SetupAction> {
+    let merged = merge_json(path, &["mcpServers", "codegraph"], &server, dry_run)?;
+    let action = if dry_run { "would_merge_mcp" } else { "merged_mcp" };
+    let snippet = json!({ "mcpServers": { "codegraph": server } }).to_string();
+    Ok(merge_action(harness, path, merged, action, note, &snippet))
 }
 
 fn setup_claude_code(
     scope: InstallScope,
     repo_root: &Path,
     home: &Path,
-    binary_cmd: &str,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
@@ -208,14 +308,13 @@ fn setup_claude_code(
         InstallScope::Project => repo_root.join(".mcp.json"),
         InstallScope::Global => home.join(".claude.json"),
     };
-    merge_mcp_servers_json(&mcp_path, binary_cmd, dry_run)?;
-    actions.push(SetupAction {
-        harness: "claude-code".into(),
-        path: mcp_path.to_string_lossy().to_string(),
-        action: if dry_run { "would_merge_mcp" } else { "merged_mcp" }.into(),
-        note: "Or install via Claude Code marketplace: /plugin marketplace add y-wenbin/CodeGraph"
-            .into(),
-    });
+    actions.push(merge_mcp_servers(
+        HarnessTarget::ClaudeCode,
+        &mcp_path,
+        launch.mcp_server(),
+        "Or install via Claude Code marketplace: /plugin marketplace add y-wenbin/CodeGraph",
+        dry_run,
+    )?);
 
     let skills_root = match scope {
         InstallScope::Project => repo_root.join(".claude/skills"),
@@ -236,7 +335,7 @@ fn setup_antigravity(
     scope: InstallScope,
     repo_root: &Path,
     home: &Path,
-    binary_cmd: &str,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
@@ -250,14 +349,18 @@ fn setup_antigravity(
         fs::write(plugin_dir.join("plugin.json"), ANTIGRAVITY_PLUGIN_JSON)?;
         fs::write(plugin_dir.join("assets/logo.svg"), LOGO_SVG)?;
         fs::write(plugin_dir.join("rules/AGENTS.md"), RULES_AGENTS)?;
-        let mcp_cfg = json!({
-            "mcpServers": {
-                "codegraph": {
-                    "command": binary_cmd,
-                    "args": ["mcp"]
-                }
+        let mcp_cfg = json!({ "mcpServers": { "codegraph": launch.mcp_server() } });
+        // `echo {}` keeps the session starting normally when CodeGraph itself cannot run
+        let hooks = json!({
+            "codegraph": {
+                "SessionStart": [{
+                    "type": "command",
+                    "command": format!("{} hook session-start || echo {{}}", launch.shell_line()),
+                    "timeout": 120
+                }]
             }
         });
+        fs::write(plugin_dir.join("hooks.json"), serde_json::to_string_pretty(&hooks)? + "\n")?;
         fs::write(
             plugin_dir.join("mcp_config.json"),
             serde_json::to_string_pretty(&mcp_cfg)? + "\n",
@@ -283,7 +386,7 @@ fn setup_codex(
     scope: InstallScope,
     repo_root: &Path,
     home: &Path,
-    binary_cmd: &str,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
@@ -291,19 +394,15 @@ fn setup_codex(
         InstallScope::Global => home.join(".codex/config.toml"),
         InstallScope::Project => repo_root.join(".codex/config.toml"),
     };
-    merge_codex_toml(&toml_path, binary_cmd, dry_run)?;
-    actions.push(SetupAction {
-        harness: "codex".into(),
-        path: toml_path.to_string_lossy().to_string(),
-        action: if dry_run {
-            "would_merge_toml"
-        } else {
-            "merged_toml"
-        }
-        .into(),
-        note: "Configured [mcp_servers.codegraph] cleanly without altering other TOML sections."
-            .into(),
-    });
+    let merged = merge_codex_toml(&toml_path, launch, dry_run)?;
+    actions.push(merge_action(
+        HarnessTarget::Codex,
+        &toml_path,
+        merged,
+        if dry_run { "would_merge_toml" } else { "merged_toml" },
+        "Configured [mcp_servers.codegraph] cleanly without altering other TOML sections.",
+        &format!("command = {}, args = {}", json!(launch.command), json!(launch.mcp_args())),
+    ));
     Ok(())
 }
 
@@ -311,7 +410,7 @@ fn setup_opencode(
     scope: InstallScope,
     repo_root: &Path,
     home: &Path,
-    binary_cmd: &str,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
@@ -319,13 +418,18 @@ fn setup_opencode(
         InstallScope::Global => home.join(".config/opencode/opencode.json"),
         InstallScope::Project => repo_root.join("opencode.json"),
     };
-    merge_opencode_json(&cfg_path, binary_cmd, dry_run)?;
-    actions.push(SetupAction {
-        harness: "opencode".into(),
-        path: cfg_path.to_string_lossy().to_string(),
-        action: if dry_run { "would_merge_json" } else { "merged_json" }.into(),
-        note: "Merged mcp.servers.codegraph into OpenCode config.".into(),
-    });
+    let mut command = vec![launch.command.clone()];
+    command.extend(launch.mcp_args());
+    let server = json!({ "type": "local", "command": command, "disabled": false });
+    let merged = merge_json(&cfg_path, &["mcp", "servers", "codegraph"], &server, dry_run)?;
+    actions.push(merge_action(
+        HarnessTarget::OpenCode,
+        &cfg_path,
+        merged,
+        if dry_run { "would_merge_json" } else { "merged_json" },
+        "Merged mcp.servers.codegraph into OpenCode config.",
+        &json!({ "mcp": { "servers": { "codegraph": server } } }).to_string(),
+    ));
 
     let skills_root = match scope {
         InstallScope::Global => home.join(".config/opencode/skills"),
@@ -345,7 +449,7 @@ fn setup_cursor(
     scope: InstallScope,
     repo_root: &Path,
     home: &Path,
-    binary_cmd: &str,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
@@ -354,13 +458,13 @@ fn setup_cursor(
         InstallScope::Project => repo_root.join(".cursor"),
     };
     let mcp_path = base_dir.join("mcp.json");
-    merge_mcp_servers_json(&mcp_path, binary_cmd, dry_run)?;
-    actions.push(SetupAction {
-        harness: "cursor".into(),
-        path: mcp_path.to_string_lossy().to_string(),
-        action: if dry_run { "would_merge_mcp" } else { "merged_mcp" }.into(),
-        note: "Merged mcpServers.codegraph for Cursor.".into(),
-    });
+    actions.push(merge_mcp_servers(
+        HarnessTarget::Cursor,
+        &mcp_path,
+        launch.mcp_server(),
+        "Merged mcpServers.codegraph for Cursor.",
+        dry_run,
+    )?);
 
     let rule_path = base_dir.join("rules/codegraph.mdc");
     if !dry_run {
@@ -388,11 +492,51 @@ fn setup_cursor(
     Ok(())
 }
 
+/// VS Code runs GitHub Copilot, which reads these files in the editor and in its own CLI.
+fn setup_vscode(
+    scope: InstallScope,
+    repo_root: &Path,
+    home: &Path,
+    launch: &LaunchCommand,
+    dry_run: bool,
+    actions: &mut Vec<SetupAction>,
+) -> Result<()> {
+    let (mcp_path, skills_root) = match scope {
+        InstallScope::Global => (
+            home.join(".copilot/mcp-config.json"),
+            home.join(".copilot/skills"),
+        ),
+        InstallScope::Project => (repo_root.join(".mcp.json"), repo_root.join(".github/skills")),
+    };
+    let mut server = launch.mcp_server();
+    if scope == InstallScope::Global {
+        server["type"] = json!("stdio");
+        server["tools"] = json!(["*"]);
+    }
+    actions.push(merge_mcp_servers(
+        HarnessTarget::VsCode,
+        &mcp_path,
+        server,
+        "Merged mcpServers.codegraph for GitHub Copilot in VS Code.",
+        dry_run,
+    )?);
+
+    write_canonical_skills(&skills_root, dry_run)?;
+    actions.push(SetupAction {
+        harness: "vscode".into(),
+        path: skills_root.to_string_lossy().to_string(),
+        action: if dry_run { "would_write_skills" } else { "wrote_skills" }.into(),
+        note: "Installed codegraph-orient, codegraph-safe-edit, and codegraph-product skills for GitHub Copilot."
+            .into(),
+    });
+    Ok(())
+}
+
 fn setup_deepseek_harness(
     scope: InstallScope,
     repo_root: &Path,
     home: &Path,
-    binary_cmd: &str,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
@@ -401,13 +545,13 @@ fn setup_deepseek_harness(
         InstallScope::Project => repo_root.join(".deepseek"),
     };
     let mcp_path = base_dir.join("mcp.json");
-    merge_mcp_servers_json(&mcp_path, binary_cmd, dry_run)?;
-    actions.push(SetupAction {
-        harness: "deepseek-harness".into(),
-        path: mcp_path.to_string_lossy().to_string(),
-        action: if dry_run { "would_merge_mcp" } else { "merged_mcp" }.into(),
-        note: "Merged mcpServers.codegraph for DeepSeek harness.".into(),
-    });
+    actions.push(merge_mcp_servers(
+        HarnessTarget::DeepSeekHarness,
+        &mcp_path,
+        launch.mcp_server(),
+        "Merged mcpServers.codegraph for DeepSeek harness.",
+        dry_run,
+    )?);
 
     let rule_path = base_dir.join("rules/AGENTS.md");
     if !dry_run {
@@ -436,25 +580,18 @@ fn setup_deepseek_harness(
 }
 
 fn setup_generic_mcp(
-    repo_root: &Path,
-    binary_cmd: &str,
+    base: &Path,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
-    let stdio_path = repo_root.join(".codegraph/mcp-stdio.json");
-    let http_path = repo_root.join(".codegraph/mcp-http.json");
+    let stdio_path = base.join(".codegraph/mcp-stdio.json");
+    let http_path = base.join(".codegraph/mcp-http.json");
     if !dry_run {
         if let Some(p) = stdio_path.parent() {
             fs::create_dir_all(p)?;
         }
-        let stdio = json!({
-            "mcpServers": {
-                "codegraph": {
-                    "command": binary_cmd,
-                    "args": ["mcp"]
-                }
-            }
-        });
+        let stdio = json!({ "mcpServers": { "codegraph": launch.mcp_server() } });
         let http = json!({
             "mcpServers": {
                 "codegraph": {
@@ -478,15 +615,16 @@ fn setup_generic_mcp(
 
 fn setup_shell_agent(
     repo_root: &Path,
-    binary_cmd: &str,
+    launch: &LaunchCommand,
     dry_run: bool,
     actions: &mut Vec<SetupAction>,
 ) -> Result<()> {
     let agents_md = repo_root.join("AGENTS.md");
     let start_marker = "<!-- codegraph:start -->";
     let end_marker = "<!-- codegraph:end -->";
+    let binary = launch.shell_line();
     let block = format!(
-        "{start_marker}\n{RULES_AGENTS}\nBinary: `{binary_cmd}` (supports `mcp`, `mcp --transport http`, and CLI JSON mode).\n{end_marker}\n"
+        "{start_marker}\n{RULES_AGENTS}\nBinary: `{binary}` (supports `mcp`, `mcp --transport http`, and CLI JSON mode).\n{end_marker}\n"
     );
 
     let existing = fs::read_to_string(&agents_md).unwrap_or_default();
@@ -533,134 +671,6 @@ fn write_canonical_skills(skills_root: &Path, dry_run: bool) -> Result<()> {
         let dir = skills_root.join(dir_name);
         fs::create_dir_all(&dir)?;
         fs::write(dir.join("SKILL.md"), content)?;
-    }
-    Ok(())
-}
-
-fn merge_mcp_servers_json(path: &Path, binary_cmd: &str, dry_run: bool) -> Result<()> {
-    let mut root: Value = if path.is_file() {
-        let raw = fs::read_to_string(path)?;
-        serde_json::from_str(&raw).unwrap_or_else(|_| json!({}))
-    } else {
-        json!({})
-    };
-    if !root.is_object() {
-        root = json!({});
-    }
-    let obj = root.as_object_mut().unwrap();
-    let servers = obj
-        .entry("mcpServers".to_string())
-        .or_insert_with(|| json!({}));
-    if !servers.is_object() {
-        *servers = json!({});
-    }
-    servers.as_object_mut().unwrap().insert(
-        "codegraph".to_string(),
-        json!({
-            "command": binary_cmd,
-            "args": ["mcp"]
-        }),
-    );
-    if !dry_run {
-        if let Some(p) = path.parent() {
-            fs::create_dir_all(p)?;
-        }
-        fs::write(path, serde_json::to_string_pretty(&root)? + "\n")?;
-    }
-    Ok(())
-}
-
-fn merge_opencode_json(path: &Path, binary_cmd: &str, dry_run: bool) -> Result<()> {
-    let mut root: Value = if path.is_file() {
-        let raw = fs::read_to_string(path)?;
-        serde_json::from_str(&raw).unwrap_or_else(|_| json!({}))
-    } else {
-        json!({})
-    };
-    if !root.is_object() {
-        root = json!({});
-    }
-    let mcp = root
-        .as_object_mut()
-        .unwrap()
-        .entry("mcp".to_string())
-        .or_insert_with(|| json!({}));
-    if !mcp.is_object() {
-        *mcp = json!({});
-    }
-    let servers = mcp
-        .as_object_mut()
-        .unwrap()
-        .entry("servers".to_string())
-        .or_insert_with(|| json!({}));
-    if !servers.is_object() {
-        *servers = json!({});
-    }
-    servers.as_object_mut().unwrap().insert(
-        "codegraph".to_string(),
-        json!({
-            "type": "local",
-            "command": [binary_cmd, "mcp"],
-            "disabled": false
-        }),
-    );
-    if !dry_run {
-        if let Some(p) = path.parent() {
-            fs::create_dir_all(p)?;
-        }
-        fs::write(path, serde_json::to_string_pretty(&root)? + "\n")?;
-    }
-    Ok(())
-}
-
-fn merge_codex_toml(path: &Path, binary_cmd: &str, dry_run: bool) -> Result<()> {
-    let section_header = "[mcp_servers.codegraph]";
-    let escaped_cmd = binary_cmd.replace('\\', "\\\\").replace('"', "\\\"");
-    let new_block = format!(
-        "{section_header}\ncommand = \"{escaped_cmd}\"\nargs = [\"mcp\"]\n"
-    );
-
-    let existing = if path.is_file() {
-        fs::read_to_string(path)?
-    } else {
-        String::new()
-    };
-
-    let mut out_lines: Vec<String> = Vec::new();
-    let mut skipping_codegraph = false;
-    let mut replaced = false;
-
-    for line in existing.lines() {
-        let trimmed = line.trim();
-        if trimmed == section_header {
-            skipping_codegraph = true;
-            if !replaced {
-                out_lines.push(new_block.trim_end_matches('\n').to_string());
-                replaced = true;
-            }
-            continue;
-        }
-        if skipping_codegraph && trimmed.starts_with('[') && trimmed.ends_with(']') {
-            skipping_codegraph = false;
-        }
-        if !skipping_codegraph {
-            out_lines.push(line.to_string());
-        }
-    }
-
-    if !replaced {
-        if !out_lines.is_empty() && !out_lines.last().map(|l| l.is_empty()).unwrap_or(true) {
-            out_lines.push(String::new());
-        }
-        out_lines.push(new_block.trim_end_matches('\n').to_string());
-    }
-
-    let final_toml = out_lines.join("\n") + "\n";
-    if !dry_run {
-        if let Some(p) = path.parent() {
-            fs::create_dir_all(p)?;
-        }
-        fs::write(path, final_toml)?;
     }
     Ok(())
 }

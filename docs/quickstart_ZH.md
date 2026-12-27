@@ -2,7 +2,7 @@
 
 [English](quickstart.md) · **简体中文** · [日本語](quickstart_JA.md)
 
-本指南大约需要十分钟。完成后，你会有一个建好索引的代码库、一个已连接的编程智能体和一条 CI 规则。
+CodeGraph 是免费、不绑定任何系统、本地运行的知识图谱，供你和智能体共用。本指南大约需要十分钟。完成后，你会有一个建好索引的代码库、一个已连接的编程智能体和一条 CI 规则。
 
 ## 开始之前
 
@@ -15,6 +15,16 @@
 从源码构建还需要 Rust 1.80 以上、Node 20 以上和 pnpm。
 
 ## 1. 安装 CodeGraph
+
+**直接告诉你的编程智能体**
+
+```text
+从 https://github.com/y-wenbin/CodeGraph 安装 CodeGraph
+```
+
+![让 Claude Code 安装 CodeGraph](assets/gifs/install.gif)
+
+如果想自己安装，请使用下面的任一命令。
 
 **macOS 和 Linux**
 
@@ -70,7 +80,9 @@ git commit -m "Start the demo"
 codegraph index
 ```
 
-![codegraph index 读取文件并打印摘要](assets/gifs/quickstart.gif)
+如果编程智能体已经连接，也可以直接用自己的话告诉它：
+
+![让 Claude Code 构建知识图谱，直到 Explorer 打开](assets/gifs/quickstart.gif)
 
 CodeGraph 只写入一个数据库文件：`.codegraph/graph.db`。它还会让 git 忽略这个文件，避免误提交。
 
@@ -123,6 +135,7 @@ codegraph context saveOrderRecord
 | Claude Code | `claude mcp add --scope user codegraph -- codegraph mcp` |
 | Codex | `codex mcp add codegraph -- codegraph mcp` |
 | Cursor | `codegraph setup --harness cursor --scope project` |
+| VS Code / Copilot | `codegraph setup --harness vscode --scope global` |
 | OpenCode | `codegraph setup --harness opencode --scope global` |
 | Antigravity | `codegraph setup --harness antigravity --scope global` |
 | DeepSeek Harness | `codegraph setup --harness deepseek-harness --scope project` |

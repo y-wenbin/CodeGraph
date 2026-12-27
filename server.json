@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.y-wenbin/codegraph",
+  "title": "CodeGraph",
+  "description": "The free, agnostic and local knowledge graph for you and your agents, served over MCP.",
+  "websiteUrl": "https://github.com/y-wenbin/CodeGraph",
+  "repository": {
+    "url": "https://github.com/y-wenbin/CodeGraph",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@y-wenbin/codegraph",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

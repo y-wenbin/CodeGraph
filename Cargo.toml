@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["y-wenbin <143581456+y-wenbin@users.noreply.github.com>"]
@@ -27,7 +27,8 @@ ignore = "0.4"
 rayon = "1.10"
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["raw_value"] }
+indexmap = { version = "2", features = ["serde"] }
 serde_yaml = "0.9"
 tempfile = "3.13"
 tree-sitter = "0.25"

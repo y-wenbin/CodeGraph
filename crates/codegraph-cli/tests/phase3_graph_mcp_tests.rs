@@ -173,7 +173,7 @@ fn phase3_forward_mcp_protocol_zero_staleness_annotations_and_cycles() {
     build_hierarchical_clusters(&mut store).unwrap();
     store.save_snapshot("baseline", "HEAD").unwrap();
 
-    // 1. MCP initialize
+    // MCP initialize
     let init = handle_jsonrpc_request(
         &repo,
         &mut store,
@@ -182,7 +182,7 @@ fn phase3_forward_mcp_protocol_zero_staleness_annotations_and_cycles() {
     .unwrap();
     assert_eq!(init["result"]["serverInfo"]["name"], "codegraph-mcp");
 
-    // 2. MCP tools/list exposes all adaptive code + product + multi-repo + knowledge tools
+    // MCP tools/list exposes all adaptive code + product + multi-repo + knowledge tools
     let list = handle_jsonrpc_request(
         &repo,
         &mut store,
@@ -192,7 +192,7 @@ fn phase3_forward_mcp_protocol_zero_staleness_annotations_and_cycles() {
     let tools = list["result"]["tools"].as_array().unwrap();
     assert!(tools.len() >= 16, "expected >=16 MCP tools, got {}", tools.len());
 
-    // 3. Pin an annotation via MCP `annotate`, then verify `context_pack` includes it & obeys budget
+    // Pin an annotation via MCP `annotate`, then verify `context_pack` includes it & obeys budget
     let target_id = store.locate("checkout", None, 1).unwrap()[0].node.id.clone();
     let ann_resp = handle_jsonrpc_request(
         &repo,
@@ -234,18 +234,18 @@ fn phase3_forward_mcp_protocol_zero_staleness_annotations_and_cycles() {
     assert!(!ctx_data["tests"].as_array().unwrap().is_empty());
     assert!(ctx_data["estimated_tokens"].as_u64().unwrap() <= 1000);
 
-    // 4. Trace flow checkout -> computeDiscount
+    // Trace flow checkout -> computeDiscount
     let flow = trace_flow(&store, "checkout", 4).unwrap();
     assert!(flow.steps.iter().any(|s| s.to_name == "computeDiscount"));
 
-    // 5. LIVE MUTATION without manual re-index: introduce a cycle pricing.ts <-> checkout.ts + new fn
+    // Live mutation without manual re-index: introduce a cycle pricing.ts <-> checkout.ts + new fn
     std::fs::write(
         repo.join("src/pricing.ts"),
         "import { checkout } from './checkout';\nexport function computeDiscount(total: number): number { return total * 0.9; }\nexport function promoFallback(n: number) { return checkout(n); }\n",
     )
     .unwrap();
 
-    // Immediately call MCP `locate` -> zero-staleness pre-check must auto-reindex dirty file!
+    // Immediately call MCP `locate` -> the changed file is indexed first
     let loc_resp = handle_jsonrpc_request(
         &repo,
         &mut store,
@@ -264,7 +264,7 @@ fn phase3_forward_mcp_protocol_zero_staleness_annotations_and_cycles() {
         .unwrap();
     assert!(!hits.is_empty(), "live mutation symbol must be immediately found via MCP");
 
-    // 6. MCP `graph_diff` must detect both added edge AND new circular dependency!
+    // MCP `graph_diff` must detect both added edge and new circular dependency
     let diff_resp = handle_jsonrpc_request(
         &repo,
         &mut store,

@@ -37,6 +37,7 @@ pub fn run_adaptive_enrichment(
     store: &mut GraphStore,
     scip_override: Option<&Path>,
 ) -> Result<EnrichmentBundle> {
+    let pending = store.pending_enrichment()?;
     let cfg = load_config(repo_root).unwrap_or_default();
     let framework = extract_framework_boundaries(repo_root, store)?;
     let ui = extract_ui_layer(repo_root, store)?;
@@ -56,14 +57,43 @@ pub fn run_adaptive_enrichment(
     let design = extract_design_layer(repo_root, store, &design_cfg)?;
     let inline_ticket_links = mine_inline_ticket_tags(repo_root, store)?;
 
-    // Mark all currently indexed files as enriched for O(dirty) skipping on subsequent live edits.
-    let enriched_updates: Vec<(String, String)> = store
-        .list_files()?
-        .into_iter()
-        .map(|f| (f.path, f.content_hash))
-        .collect();
-    store.mark_files_enriched(&enriched_updates)?;
+    let rest = apply_manifests_and_summarize(repo_root, store, scip_override);
+    // Last, so that an interrupted run is repeated. After an error too: a broken `product.yaml` would
+    // otherwise repeat the whole enrichment on every query.
+    store.finish_enrichment(&pending)?;
+    let rest = rest?;
+    store.mark_changed()?;
 
+    Ok(EnrichmentBundle {
+        framework,
+        ui,
+        design,
+        inline_ticket_links,
+        product_manifest: rest.product_manifest,
+        knowledge: rest.knowledge,
+        design_snapshot: rest.design_snapshot,
+        scip: rest.scip,
+        clusters: rest.clusters,
+        summaries: rest.summaries,
+        capabilities: rest.capabilities,
+    })
+}
+
+struct WholeGraphReports {
+    product_manifest: ProductManifestReport,
+    knowledge: KnowledgeApplyReport,
+    design_snapshot: DesignSyncReport,
+    scip: ScipUpgradeReport,
+    clusters: ClusterReport,
+    summaries: SummaryReport,
+    capabilities: CapabilityProfile,
+}
+
+fn apply_manifests_and_summarize(
+    repo_root: &Path,
+    store: &mut GraphStore,
+    scip_override: Option<&Path>,
+) -> Result<WholeGraphReports> {
     let product_manifest = apply_product_manifest(repo_root, store)?;
     let knowledge = apply_knowledge_manifest(repo_root, store)?;
 
@@ -85,11 +115,7 @@ pub fn run_adaptive_enrichment(
     let summaries = generate_deterministic_summaries(store)?;
     let capabilities = probe_capabilities(repo_root, store)?;
 
-    Ok(EnrichmentBundle {
-        framework,
-        ui,
-        design,
-        inline_ticket_links,
+    Ok(WholeGraphReports {
         product_manifest,
         knowledge,
         design_snapshot,

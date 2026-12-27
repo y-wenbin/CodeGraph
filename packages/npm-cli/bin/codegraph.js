@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 "use strict";
 
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const https = require("node:https");
 const os = require("node:os");
 const path = require("node:path");
+const { pipeline } = require("node:stream/promises");
 const pkg = require("../package.json");
 
 const REPO = "y-wenbin/CodeGraph";
 const VERSION = `v${pkg.version}`;
+const MAX_REDIRECTS = 5;
+const STALL_TIMEOUT_MS = 30_000;
 
 function resolveTarget() {
   const platform = process.platform;
@@ -24,42 +27,34 @@ function resolveTarget() {
   throw new Error(`Unsupported platform/arch: ${platform}/${arch}`);
 }
 
-function downloadToFile(url, dest) {
+function openUrl(url, redirectsLeft = MAX_REDIRECTS) {
   return new Promise((resolve, reject) => {
-    https
-      .get(url, { headers: { "User-Agent": "codegraph-npm-wrapper" } }, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          return resolve(downloadToFile(res.headers.location, dest));
-        }
-        if (res.statusCode !== 200) {
-          return reject(new Error(`Download failed (${res.statusCode}): ${url}`));
-        }
-        const out = fs.createWriteStream(dest);
-        res.pipe(out);
-        out.on("finish", () => out.close(resolve));
-        out.on("error", reject);
-      })
-      .on("error", reject);
+    const req = https.get(url, { headers: { "User-Agent": "codegraph-npm-wrapper" } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        if (redirectsLeft === 0) return reject(new Error(`Too many redirects: ${url}`));
+        const next = new URL(res.headers.location, url).href;
+        return resolve(openUrl(next, redirectsLeft - 1));
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`Download failed (${res.statusCode}): ${url}`));
+      }
+      resolve(res);
+    });
+    req.setTimeout(STALL_TIMEOUT_MS, () => req.destroy(new Error(`Download stalled: ${url}`)));
+    req.on("error", reject);
   });
 }
 
-function downloadText(url) {
-  return new Promise((resolve, reject) => {
-    https
-      .get(url, { headers: { "User-Agent": "codegraph-npm-wrapper" } }, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          return resolve(downloadText(res.headers.location));
-        }
-        if (res.statusCode !== 200) {
-          return reject(new Error(`Checksum download failed (${res.statusCode}): ${url}`));
-        }
-        const chunks = [];
-        res.on("data", (c) => chunks.push(c));
-        res.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-        res.on("error", reject);
-      })
-      .on("error", reject);
-  });
+async function downloadToFile(url, dest) {
+  await pipeline(await openUrl(url), fs.createWriteStream(dest));
+}
+
+async function downloadText(url) {
+  const chunks = [];
+  for await (const chunk of await openUrl(url)) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 function sha256File(filePath) {
@@ -87,50 +82,86 @@ async function verifyChecksum(archivePath, checksumUrl, assetName) {
   }
 }
 
-async function ensureBinary() {
+async function fetchRelease(assetName, archive) {
+  const url = `https://github.com/${REPO}/releases/download/${VERSION}/${assetName}`;
+  console.error(`[codegraph] Downloading ${VERSION} (first run only)...`);
+  await downloadToFile(url, archive);
+  await verifyChecksum(archive, `${url}.sha256`, assetName);
+}
+
+function extract(archive, ext, dir) {
+  // The harness talks to the MCP server over our stdin and stdout, so the extractor must not read the
+  // one or write to the other. Its messages go to stderr.
+  const stdio = ["ignore", 2, 2];
+  let r;
+  if (ext === "tar.gz") {
+    r = spawnSync("tar", ["-xzf", archive, "-C", dir], { stdio });
+  } else {
+    const quote = (p) => `'${p.replace(/'/g, "''")}'`;
+    const script =
+      "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
+      `Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(dir)} -Force`;
+    r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio });
+  }
+  if (r.status !== 0) {
+    throw new Error(`Failed to extract ${path.basename(archive)}${r.error ? `: ${r.error.message}` : ""}`);
+  }
+}
+
+async function ensureBinary({ home = os.homedir(), fetchArchive = fetchRelease } = {}) {
   const { target, ext, bin } = resolveTarget();
-  const cacheDir = path.join(os.homedir(), ".codegraph", "bin", VERSION, target);
+  const cacheDir = path.join(home, ".codegraph", "bin", VERSION, target);
   const binPath = path.join(cacheDir, bin);
   if (fs.existsSync(binPath)) return binPath;
 
+  // Several harnesses can start us at once. Each prepares its own copy and moves it into place in one
+  // step, so nobody ever runs a half-written binary.
   fs.mkdirSync(cacheDir, { recursive: true });
-  const assetName = `codegraph-${target}.${ext}`;
-  const archive = path.join(cacheDir, assetName);
-  const url = `https://github.com/${REPO}/releases/download/${VERSION}/${assetName}`;
-
+  const workDir = fs.mkdtempSync(path.join(cacheDir, ".install-"));
   try {
-    await downloadToFile(url, archive);
-    await verifyChecksum(archive, `${url}.sha256`, assetName);
-
-    if (ext === "tar.gz") {
-      const r = spawnSync("tar", ["-xzf", archive, "-C", cacheDir], { stdio: "inherit" });
-      if (r.status !== 0) throw new Error("Failed to extract tar.gz release archive");
-      fs.chmodSync(binPath, 0o755);
-    } else {
-      const r = spawnSync(
-        "powershell",
-        ["-NoProfile", "-Command", `Expand-Archive -Path '${archive}' -DestinationPath '${cacheDir}' -Force`],
-        { stdio: "inherit" }
-      );
-      if (r.status !== 0) throw new Error("Failed to extract zip release archive");
+    const assetName = `codegraph-${target}.${ext}`;
+    const archive = path.join(workDir, assetName);
+    await fetchArchive(assetName, archive);
+    extract(archive, ext, workDir);
+    const extracted = path.join(workDir, bin);
+    fs.chmodSync(extracted, 0o755);
+    try {
+      fs.renameSync(extracted, binPath);
+    } catch (err) {
+      // Windows refuses to replace a running executable: another process installed it first
+      if (!fs.existsSync(binPath)) throw err;
     }
   } finally {
-    fs.rmSync(archive, { force: true });
+    fs.rmSync(workDir, { recursive: true, force: true });
   }
   return binPath;
 }
 
-if (require.main === module) {
-  (async () => {
-    try {
-      const binPath = await ensureBinary();
-      const res = spawnSync(binPath, process.argv.slice(2), { stdio: "inherit" });
-      process.exit(res.status ?? 1);
-    } catch (err) {
-      console.error(`[codegraph] ${err.message}`);
+async function main(options) {
+  try {
+    const binPath = await ensureBinary(options);
+    const child = spawn(binPath, process.argv.slice(2), { stdio: "inherit" });
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+    const forward = (signal) => child.kill(signal);
+    for (const signal of signals) process.on(signal, forward);
+    child.on("error", (err) => {
+      console.error(`[codegraph] Could not start ${binPath}: ${err.message}`);
       process.exit(1);
-    }
-  })();
+    });
+    child.on("exit", (code, signal) => {
+      if (!signal) process.exit(code);
+      // End the same way the child did, so that callers see the signal
+      for (const s of signals) process.removeListener(s, forward);
+      process.kill(process.pid, signal);
+    });
+  } catch (err) {
+    console.error(`[codegraph] ${err.message}`);
+    process.exit(1);
+  }
+}
+
+if (require.main === module) {
+  main();
 } else {
-  module.exports = { resolveTarget, sha256File, verifyChecksum };
+  module.exports = { resolveTarget, sha256File, verifyChecksum, ensureBinary, main };
 }

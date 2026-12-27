@@ -30,6 +30,15 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    /// Something that a source file declares, unlike routes, tables, tickets or UI elements.
+    pub fn is_code_symbol(&self) -> bool {
+        matches!(
+            self,
+            Self::Module | Self::Class | Self::Interface | Self::Struct | Self::Trait | Self::Enum
+                | Self::Function | Self::Method | Self::Test
+        )
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::File => "file",
@@ -253,6 +262,22 @@ pub struct FileRefRecord {
     pub extra: String,
     pub line: i64,
     pub flags: i64,
+}
+
+/// Everything that is derived from the text of one file alone.
+#[derive(Debug, Clone)]
+pub struct IndexedFile {
+    pub file: FileRecord,
+    pub nodes: Vec<Node>,
+    pub edges: Vec<Edge>,
+    pub refs: Vec<FileRefRecord>,
+}
+
+/// Files that wait for the enrichment, with the hash of the text it is going to read.
+#[derive(Debug, Clone)]
+pub struct PendingEnrichment {
+    pub(crate) files: Vec<(String, String)>,
+    pub(crate) token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -117,6 +117,7 @@ pub fn parse_source_file(
         owner_stack: vec![f_id],
         caller_stack: Vec::new(),
         in_test_scope: is_test_file(rel_path),
+        depth: 0,
     };
 
     ctx.walk(tree.root_node());
@@ -147,7 +148,11 @@ struct ExtractCtx<'a> {
     owner_stack: Vec<String>,
     caller_stack: Vec<(String, bool)>,
     in_test_scope: bool,
+    depth: usize,
 }
+
+/// Generated code can nest deeper than the stack allows: every `+` in `'a' + 'b' + ...` is one level.
+const MAX_DEPTH: usize = 1000;
 
 impl<'a> ExtractCtx<'a> {
     fn text(&self, node: TsNode<'a>) -> &'a str {
@@ -162,7 +167,6 @@ impl<'a> ExtractCtx<'a> {
     }
 
     fn extract_docstring(&self, node: TsNode<'a>) -> String {
-        // Check preceding comment siblings
         let mut comments = Vec::new();
         let mut prev = node.prev_sibling();
         while let Some(p) = prev {
@@ -194,7 +198,6 @@ impl<'a> ExtractCtx<'a> {
             return comments.join(" ").chars().take(300).collect();
         }
 
-        // Python docstring inside function/class body
         if self.lang == Language::Python {
             if let Some(body) = node.child_by_field_name("body") {
                 if let Some(first) = body.named_child(0) {
@@ -336,12 +339,11 @@ impl<'a> ExtractCtx<'a> {
     fn walk(&mut self, node: TsNode<'a>) {
         let kind = node.kind();
 
-        // Handle imports first
         if self.try_extract_import(node) {
             return;
         }
 
-        // Language-aware R function assignment: `foo <- function(...) { ... }`
+        // R: `foo <- function(...) { ... }`
         if self.lang == Language::R && kind == "binary_operator" {
             if let (Some(lhs), Some(rhs)) = (node.child_by_field_name("lhs"), node.child_by_field_name("rhs")) {
                 if rhs.kind() == "function_definition" {
@@ -363,7 +365,7 @@ impl<'a> ExtractCtx<'a> {
             }
         }
 
-        // Rust & Rattle `#[cfg(test)] mod tests { ... }` and `mod foo;`
+        // `#[cfg(test)] mod tests { ... }` and `mod foo;`
         if matches!(self.lang, Language::Rust | Language::Rattle) && kind == "mod_item" {
             let prev_test = self.in_test_scope;
             if self.has_preceding_test_attribute(node)
@@ -377,7 +379,6 @@ impl<'a> ExtractCtx<'a> {
             if let Some(name_n) = node.child_by_field_name("name") {
                 let name = self.text(name_n).to_string();
                 let line = node.start_position().row as i64 + 1;
-                // External `mod foo;` acts as a file import
                 let has_body = node.child_by_field_name("body").is_some();
                 if !has_body && !name.is_empty() {
                     self.imports.push(RawImport {
@@ -401,7 +402,7 @@ impl<'a> ExtractCtx<'a> {
             return;
         }
 
-        // Rust & Rattle `impl Trait for Type` or `impl Type`
+        // `impl Trait for Type` and `impl Type`
         if matches!(self.lang, Language::Rust | Language::Rattle) && kind == "impl_item" {
             let type_name = node
                 .child_by_field_name("type")
@@ -414,7 +415,6 @@ impl<'a> ExtractCtx<'a> {
             if let Some(tr) = trait_name {
                 if !type_name.is_empty() && !tr.is_empty() {
                     let line = node.start_position().row as i64 + 1;
-                    // Attach to struct/enum ID if defined in this file, else synthetic lookup hint
                     let child_id = self
                         .nodes
                         .iter()
@@ -542,7 +542,6 @@ impl<'a> ExtractCtx<'a> {
             }
         }
 
-        // Type declarations: Class / Interface / Struct / Trait / Enum
         if let Some(nk) = match_type_decl_kind(kind) {
             if let Some(name) = extract_name(node, self.source) {
                 let id = self.add_symbol(nk, name.clone(), node);
@@ -589,7 +588,6 @@ impl<'a> ExtractCtx<'a> {
             }
         }
 
-        // Function & Method declarations
         if is_function_like(kind, self.lang) {
             if let Some((name, extra_scope)) = self.extract_function_name(node) {
                 let has_attr = self.has_preceding_test_attribute(node);
@@ -632,17 +630,21 @@ impl<'a> ExtractCtx<'a> {
             }
         }
 
-        // Extract call expressions across supported languages
         self.try_extract_call(node);
 
         self.walk_children(node);
     }
 
     fn walk_children(&mut self, node: TsNode<'a>) {
+        if self.depth == MAX_DEPTH {
+            return;
+        }
+        self.depth += 1;
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
             self.walk(child);
         }
+        self.depth -= 1;
     }
 
     fn try_extract_import(&mut self, node: TsNode<'a>) -> bool {
@@ -1146,7 +1148,7 @@ impl<'a> ExtractCtx<'a> {
             return;
         }
 
-        // Rust & Rattle macro invocations (e.g. `assert!(evaluate_rank("x") > 0.0)`) wrap inner calls in a token_tree
+        // Calls inside a macro (`assert!(evaluate_rank("x") > 0.0)`) are plain tokens to the parser
         if matches!(self.lang, Language::Rust | Language::Rattle) && kind == "macro_invocation" {
             let mut cur = node.walk();
             let tt_opt = node.children(&mut cur).find(|c| c.kind() == "token_tree");
@@ -1628,7 +1630,7 @@ fn normalize_rattle_source(source: &str) -> (String, HashMap<i64, Vec<String>>) 
 
         let prev_is_ident = i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
         if !prev_is_ident {
-            // 1. Contract clauses: `requires { ... }`, `ensures { ... }`, `decreases { ... }`, `invariant { ... }`
+            // `requires { ... }`, `ensures { ... }`, `decreases { ... }`, `invariant { ... }`
             let matched_kw = ["requires", "ensures", "decreases", "invariant"]
                 .iter()
                 .copied()
@@ -1669,7 +1671,7 @@ fn normalize_rattle_source(source: &str) -> (String, HashMap<i64, Vec<String>>) 
                 }
             }
 
-            // 2. `ghost` blocks (`ghost { ... }`) or struct ghost fields (`ghost room: { ... },`)
+            // `ghost { ... }` and ghost fields (`ghost room: { ... },`)
             if bytes[i..].starts_with(b"ghost")
                 && bytes
                     .get(i + 5)
@@ -1683,7 +1685,6 @@ fn normalize_rattle_source(source: &str) -> (String, HashMap<i64, Vec<String>>) 
                 let end_pos = if j < bytes.len() && bytes[j] == b'{' {
                     find_matching_brace(bytes, j)
                 } else {
-                    // Struct ghost field: blank up to trailing comma/semicolon (respecting `{ ... }`)
                     let mut p = j;
                     let mut depth = 0i32;
                     let mut found = None;

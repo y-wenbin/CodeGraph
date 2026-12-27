@@ -1,9 +1,13 @@
 pub mod design_extract;
+pub mod exports;
 pub mod extract;
 pub mod git;
 pub mod indexer;
 pub mod lang;
+pub mod literals;
+pub mod nest;
 pub mod resolve;
+pub mod source;
 pub mod ui_extract;
 
 pub use design_extract::{
@@ -19,6 +23,10 @@ pub use indexer::{
     index_repository_with_options, sync_dirty_files, IndexOptions, IndexReport,
 };
 pub use lang::{is_test_file, Language};
+pub use exports::{default_export, named_exports, Export};
+pub use literals::{JoinedString, SourceText, RUNTIME_VALUE};
+pub use nest::{nest_routes, NestRoute};
+pub use source::{decode_source, is_path_inside, read_source};
 pub use ui_extract::{extract_ui_layer, UiExtractReport};
 
 pub const SUPPORTED_LANGUAGES: &[&str] = &[

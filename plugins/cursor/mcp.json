@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "codegraph": {
-      "command": "codegraph",
-      "args": ["mcp"]
+      "command": "npx",
+      "args": ["-y", "@y-wenbin/codegraph", "mcp"]
     }
   }
 }

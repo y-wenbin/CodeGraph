@@ -16,7 +16,7 @@ fn workspace_root() -> PathBuf {
 
 #[test]
 fn phase_p2_backtest_dogfood_explorer_ui_and_pure_code_zero_noise() {
-    // 1. Dogfood backtest on our own TypeScript React Explorer UI!
+    // Dogfood backtest on our own TypeScript React Explorer UI
     let ui_src = workspace_root().join("packages/explorer-ui/src");
     let dir = tempdir().unwrap();
     let mut ui_store = GraphStore::open(&dir.path().join("ui_dogfood.db")).unwrap();
@@ -35,12 +35,12 @@ fn phase_p2_backtest_dogfood_explorer_ui_and_pure_code_zero_noise() {
         rep.trigger_edges
     );
 
-    // Must find our actual buttons via FTS5!
+    // Must find our actual buttons via FTS5
     assert!(!ui_store.locate("Copy test names", Some(&NodeKind::UiElement), 5).unwrap().is_empty());
     assert!(!ui_store.locate("Show on the map", Some(&NodeKind::UiElement), 5).unwrap().is_empty());
     assert!(!ui_store.locate("Pin note", Some(&NodeKind::UiElement), 5).unwrap().is_empty());
 
-    // 2. Pure-code backtest on fixtures/polyglot/rust: MUST create ZERO UI or Prototype noise!
+    // Pure-code backtest on fixtures/polyglot/rust: must create zero UI or Prototype noise
     let rust_fixture = workspace_root().join("fixtures/polyglot/rust");
     let mut pure_store = GraphStore::open(&dir.path().join("rust_p2.db")).unwrap();
     index_repository(&rust_fixture, &mut pure_store, false).unwrap();
@@ -62,7 +62,7 @@ fn phase_p2_forward_multi_provider_tier_adaptive_prototypes_and_ui_triggers() {
     std::fs::create_dir_all(repo.join("prototypes")).unwrap();
     std::fs::create_dir_all(repo.join("tests")).unwrap();
 
-    // 1. React TSX checkout screen with Framer URL comment, feature flag, button + handler
+    // React TSX checkout screen with Framer URL comment, feature flag, button + handler
     std::fs::write(
         repo.join("web/CheckoutPage.tsx"),
         r#"
@@ -86,7 +86,7 @@ export function CheckoutPage() {
     )
     .unwrap();
 
-    // 2. Paid-tier Figma Code Connect file
+    // Paid-tier Figma Code Connect file
     std::fs::write(
         repo.join("web/CheckoutPage.figma.tsx"),
         r#"
@@ -97,7 +97,7 @@ figma.connect(CheckoutPage, "https://www.figma.com/design/PaidKey12/Shop?node-id
     )
     .unwrap();
 
-    // 3. Local Claude Artifact HTML prototype
+    // Local Claude Artifact HTML prototype
     std::fs::write(
         repo.join("prototypes/checkout.artifact.html"),
         r#"
@@ -112,7 +112,7 @@ figma.connect(CheckoutPage, "https://www.figma.com/design/PaidKey12/Shop?node-id
     )
     .unwrap();
 
-    // 4. Playwright E2E test targeting the button's data-testid
+    // Playwright E2E test targeting the button's data-testid
     std::fs::write(
         repo.join("tests/checkout.spec.ts"),
         r#"
@@ -139,7 +139,7 @@ export async function testExpressCheckout(page: any) {
     assert_eq!(ui_rep.e2e_links, 1, "Playwright test must link via VERIFIED_BY_E2E");
     assert_eq!(ui_rep.feature_flags, 1, "express_checkout feature flag must be extracted");
 
-    // Must detect all 3 design providers: claude_artifact, figma, framer!
+    // Must detect all 3 design providers: claude_artifact, figma, framer
     assert!(des_rep.active_providers.contains(&"claude_artifact".to_string()));
     assert!(des_rep.active_providers.contains(&"framer".to_string()));
     assert!(des_rep.active_providers.contains(&"figma".to_string()));
@@ -153,7 +153,7 @@ export async function testExpressCheckout(page: any) {
     assert!(edges.iter().any(|e| e.kind == EdgeKind::DesignedIn && e.provenance == Provenance::DesignSync));
 
     // Tier-Adaptive Graceful Degradation Test:
-    // Remove paid Figma Code Connect file -> tool must degrade cleanly to Free URL + Framer + Claude Artifact!
+    // Remove paid Figma Code Connect file -> tool must degrade cleanly to Free URL + Framer + Claude Artifact
     std::fs::remove_file(repo.join("web/CheckoutPage.figma.tsx")).unwrap();
     index_repository(&repo, &mut store, false).unwrap();
     extract_ui_layer(&repo, &mut store).unwrap();

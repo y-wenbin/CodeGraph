@@ -7,8 +7,6 @@ import { groupOf, isInferred, shortName, untested, verb, type ModelNode } from "
 import { baseName, plural, useApp, useLoad } from "../shell";
 import { dataLayout, type StoreLinks } from "./layouts";
 
-/* ---------- Data ---------- */
-
 const WRITES = new Set(["WRITES_TABLE", "PUBLISHES_EVENT"]);
 const READS = new Set(["READS_TABLE", "SUBSCRIBES_EVENT"]);
 
@@ -87,8 +85,6 @@ export function DataView() {
     </div>
   );
 }
-
-/* ---------- Product ---------- */
 
 export function ProductView() {
   const { revision, model, go, select } = useApp();
@@ -175,8 +171,6 @@ export function ProductView() {
   );
 
 }
-
-/* ---------- Health ---------- */
 
 const stripFile = (id: string) => id.replace(/^file::/, "");
 
@@ -273,8 +267,6 @@ function Loop({ size }: { size: number }) {
     </svg>
   );
 }
-
-/* ---------- Changes ---------- */
 
 type DiffSource = { kind: "snapshot"; value: string } | { kind: "git"; value: string };
 

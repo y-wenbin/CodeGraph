@@ -1,11 +1,17 @@
+use crate::indexer::{relative_path, walk_repo};
+use crate::source::read_source;
+use crate::literals::SourceText;
 use anyhow::Result;
 use codegraph_store::{
     unix_now, Edge, EdgeKind, ExternalLink, GraphStore, Node, NodeKind, Provenance,
 };
-use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+
+/// The location of designs that come from a synced snapshot.
+pub const SYNCED_DESIGNS_PATH: &str = ".codegraph/design.json";
+pub(crate) const DESIGN_TOKEN_FILES: [&str; 2] = ["tokens.json", "design-tokens.json"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomDesignPattern {
@@ -66,7 +72,7 @@ pub fn extract_design_layer(
         low.ends_with(".tsx") || low.ends_with(".jsx")
     });
 
-    // Fast path: nothing dirty and local prototypes/tokens unchanged -> prune dangling & return live report
+    // Nothing changed, but deleted files can leave nodes behind
     if dirty_files.is_empty() && !proto_changed {
         prune_dangling_design_edges(store)?;
         return query_design_report(store);
@@ -74,8 +80,7 @@ pub fn extract_design_layer(
 
     let full_refresh = dirty_files.len() == files.len();
     let dirty_paths: HashSet<&str> = dirty_files.iter().map(|f| f.path.as_str()).collect();
-    // Always re-scan cross-file design linkers (*.figma.*, *.stories.*) when any source file changes
-    // so editing a component never drops its Figma Code Connect or Storybook DESIGNED_IN edges.
+    // These files link to components in other files, whose links are dropped when they change
     let mut scanned_paths: HashSet<&str> = dirty_paths.clone();
     let mut files_to_scan = dirty_files.clone();
     if !dirty_files.is_empty() && !full_refresh {
@@ -87,6 +92,8 @@ pub fn extract_design_layer(
                 files_to_scan.push(f);
             }
         }
+        // The first file by path becomes the location of a design
+        files_to_scan.sort_by(|a, b| a.path.cmp(&b.path));
     }
     let existing_nodes = store.list_nodes()?;
     let now = unix_now();
@@ -97,11 +104,12 @@ pub fn extract_design_layer(
     let mut ui_by_label: HashMap<String, String> = HashMap::new();
 
     for n in &existing_nodes {
-        if matches!(n.kind, NodeKind::Prototype | NodeKind::DesignComponent) {
+        // Routes, tickets and concepts have a place in a file too, but are not what a design shows
+        if !n.kind.is_code_symbol() && !matches!(n.kind, NodeKind::UiSurface | NodeKind::UiElement) {
             continue;
         }
         symbols_by_file.entry(n.file_path.clone()).or_default().push(n);
-        if !matches!(n.kind, NodeKind::File | NodeKind::UiElement) {
+        if n.kind != NodeKind::UiElement {
             symbol_by_name
                 .entry(n.name.clone())
                 .or_insert_with(|| n.id.clone());
@@ -120,12 +128,9 @@ pub fn extract_design_layer(
     let mut design_edges: Vec<Edge> = Vec::new();
     let mut ext_links: Vec<ExternalLink> = Vec::new();
 
-    // 1. Scan dirty files + cross-file design linkers (*.figma.*, *.stories.*):
-    //    - Tier 3: Figma Code Connect (`figma.connect(...)`)
-    //    - Tier 1: Storybook `parameters.design` + inline Figma/Framer/Claude/Penpot/custom URLs
     for f in &files_to_scan {
         let abs = repo_root.join(&f.path);
-        let Ok(content) = std::fs::read_to_string(&abs) else {
+        let Some(content) = read_source(&abs) else {
             continue;
         };
         let file_syms = symbols_by_file
@@ -134,7 +139,6 @@ pub fn extract_design_layer(
             .unwrap_or(&[]);
         let low_path = f.path.to_ascii_lowercase();
 
-        // Tier 3: Figma Code Connect (`*.figma.ts`, `*.figma.tsx`, `*.figma.swift`, `*.figma.kt`)
         if low_path.contains(".figma.") {
             if let Some((comp_name, url, line_no)) = parse_code_connect(&content) {
                 let (ext_id, label) = parse_design_url_meta("figma", &url);
@@ -163,14 +167,7 @@ pub fn extract_design_layer(
                     .get(&comp_name)
                     .cloned()
                     .unwrap_or_else(|| format!("file::{}", f.path));
-                design_edges.push(Edge::new(
-                    src_id.clone(),
-                    did.clone(),
-                    EdgeKind::DesignedIn,
-                    Provenance::DesignSync,
-                    1.0,
-                    line_no,
-                ));
+                design_edges.push(link_found_in(&f.path, &src_id, &did, 1.0, line_no));
                 ext_links.push(ExternalLink {
                     id: format!("ext::figma::cc::{ext_id}"),
                     node_id: src_id,
@@ -188,20 +185,23 @@ pub fn extract_design_layer(
             }
         }
 
-        // Tier 1: Storybook design addon (`*.stories.*`)
         let story_comp = if low_path.contains(".stories.") {
             extract_storybook_component(&content)
         } else {
             None
         };
 
-        // Tier 1: Scan lines for ANY supported prototype/design URL (Figma Free, Framer, Claude Artifacts, Penpot, Custom)
-        for (idx, line) in content.lines().enumerate() {
-            let line_no = idx as i64 + 1;
+        // Links to Figma, Framer, Claude, Penpot or a configured provider
+        let text = SourceText::new(&f.path, &content);
+        for (line_no, line_start, line) in text.lines() {
             for url in extract_urls_in_line(line) {
                 let Some(provider) = classify_design_url(&url, &cfg.custom_url_patterns) else {
                     continue;
                 };
+                // A URL in a test's fixture string isn't a design of this product
+                if line.find(url.as_str()).is_some_and(|pos| text.is_test_fixture(line_start + pos)) {
+                    continue;
+                }
                 let (ext_id, label) = parse_design_url_meta(&provider, &url);
                 let pid = format!("proto::{provider}::{ext_id}");
                 let tier = if story_comp.is_some() {
@@ -235,14 +235,8 @@ pub fn extract_design_layer(
                     .as_ref()
                     .and_then(|cname| symbol_by_name.get(cname).cloned())
                     .unwrap_or_else(|| find_enclosing_symbol(file_syms, &f.path, line_no));
-                design_edges.push(Edge::new(
-                    src_id.clone(),
-                    pid.clone(),
-                    EdgeKind::DesignedIn,
-                    Provenance::DesignSync,
-                    if story_comp.is_some() { 0.95 } else { 0.90 },
-                    line_no,
-                ));
+                let confidence = if story_comp.is_some() { 0.95 } else { 0.90 };
+                design_edges.push(link_found_in(&f.path, &src_id, &pid, confidence, line_no));
                 ext_links.push(ExternalLink {
                     id: format!("ext::{provider}::{ext_id}::{}", src_id.replace([':', '/'], "_")),
                     node_id: src_id,
@@ -260,12 +254,12 @@ pub fn extract_design_layer(
         }
     }
 
-    // 2. Tier 1: Local Prototype Artifacts & Tier 3 Design Tokens (only when prototypes/tokens or UI changed)
+    // Local prototypes and design tokens
     let rescan_local_protos = full_refresh || proto_changed || any_dirty_ui;
     if rescan_local_protos {
         for proto_file in &local_proto_files {
             let abs = repo_root.join(proto_file);
-            let Ok(content) = std::fs::read_to_string(&abs) else {
+            let Some(content) = read_source(&abs) else {
                 continue;
             };
             let is_claude = proto_file.to_ascii_lowercase().contains("artifact")
@@ -302,7 +296,7 @@ pub fn extract_design_layer(
             .to_string();
             design_nodes.insert(pid.clone(), pnode);
 
-            // Auto-link local prototype to production UI elements matching `data-testid` or button labels
+            // A prototype matches UI elements by `data-testid` or button label
             let mut matched_targets = HashSet::new();
             for tid in extract_html_testids(&content) {
                 if let Some(ui_id) = ui_by_testid.get(&tid.to_ascii_lowercase()) {
@@ -347,8 +341,7 @@ pub fn extract_design_layer(
             }
         }
 
-        // 3. Tier 3: Optional Design Tokens (`tokens.json` / `design-tokens.json`)
-        for tok_file in ["tokens.json", "design-tokens.json"] {
+        for tok_file in DESIGN_TOKEN_FILES {
             let abs = repo_root.join(tok_file);
             if abs.is_file() {
                 if let Ok(raw) = std::fs::read_to_string(&abs) {
@@ -381,42 +374,29 @@ pub fn extract_design_layer(
         }
     }
 
-    // Persist freshly extracted design nodes & edges atomically
-    let nodes_vec: Vec<Node> = design_nodes.into_values().collect();
     {
         let tx = store.conn_mut().transaction()?;
         if full_refresh {
-            // Preserve design.json snapshot nodes while clearing source/local extracted design nodes
+            // Synced designs have another source and stay. Their links have no line.
             tx.execute(
-                "DELETE FROM nodes WHERE kind IN ('prototype', 'design_component') AND file_path != '.codegraph/design.json'",
-                [],
+                "DELETE FROM nodes WHERE kind IN ('prototype', 'design_component') AND file_path != ?1",
+                [SYNCED_DESIGNS_PATH],
             )?;
-            tx.execute("DELETE FROM edges WHERE provenance = 'DESIGN_SYNC'", [])?;
+            tx.execute("DELETE FROM edges WHERE provenance = 'DESIGN_SYNC' AND line > 0", [])?;
         } else {
             {
                 let mut del_edges = tx.prepare_cached(
-                    r#"
-                    DELETE FROM edges
-                    WHERE provenance = 'DESIGN_SYNC'
-                      AND (
-                        src_id IN (SELECT id FROM nodes WHERE file_path = ?1)
-                        OR dst_id IN (SELECT id FROM nodes WHERE file_path = ?1 AND kind IN ('prototype', 'design_component'))
-                      )
-                    "#,
-                )?;
-                let mut del_nodes = tx.prepare_cached(
-                    "DELETE FROM nodes WHERE file_path = ?1 AND kind IN ('prototype', 'design_component')",
+                    "DELETE FROM edges WHERE provenance = 'DESIGN_SYNC' AND json_extract(metadata_json, '$.found_in') = ?1",
                 )?;
                 for p in &scanned_paths {
                     del_edges.execute([*p])?;
-                    del_nodes.execute([*p])?;
                 }
             }
             if rescan_local_protos {
                 tx.execute(
                     r#"
                     DELETE FROM edges
-                    WHERE provenance = 'DESIGN_SYNC'
+                    WHERE provenance = 'DESIGN_SYNC' AND line > 0
                       AND dst_id IN (
                         SELECT id FROM nodes
                         WHERE kind IN ('prototype', 'design_component')
@@ -436,7 +416,7 @@ pub fn extract_design_layer(
             }
         }
 
-        GraphStore::upsert_nodes_in_tx(&tx, &nodes_vec)?;
+        GraphStore::upsert_first_uses_in_tx(&tx, design_nodes.into_values(), |known| known.file_path == SYNCED_DESIGNS_PATH)?;
         GraphStore::upsert_edges_in_tx(&tx, &design_edges)?;
         GraphStore::upsert_external_links_in_tx(&tx, &ext_links)?;
 
@@ -446,6 +426,21 @@ pub fn extract_design_layer(
     store.set_meta("design_proto_sig", &proto_sig)?;
     prune_dangling_design_edges(store)?;
     query_design_report(store)
+}
+
+/// A story or Code Connect file links a component of another file, so the edge itself has to say which
+/// file it comes from.
+fn link_found_in(file_path: &str, src_id: &str, design_id: &str, confidence: f64, line_no: i64) -> Edge {
+    let mut edge = Edge::new(
+        src_id.to_string(),
+        design_id.to_string(),
+        EdgeKind::DesignedIn,
+        Provenance::DesignSync,
+        confidence,
+        line_no,
+    );
+    edge.metadata_json = serde_json::json!({ "found_in": file_path }).to_string();
+    edge
 }
 
 fn compute_local_design_signature(repo_root: &Path, local_proto_files: &[String]) -> String {
@@ -458,7 +453,7 @@ fn compute_local_design_signature(repo_root: &Path, local_proto_files: &[String]
             .unwrap_or(0);
         parts.push(format!("{rel}:{mtime}"));
     }
-    for tok_file in ["tokens.json", "design-tokens.json"] {
+    for tok_file in DESIGN_TOKEN_FILES {
         let abs = repo_root.join(tok_file);
         if abs.is_file() {
             let mtime = std::fs::metadata(&abs)
@@ -477,7 +472,8 @@ fn prune_dangling_design_edges(store: &mut GraphStore) -> Result<()> {
         r#"
         DELETE FROM edges
         WHERE provenance = 'DESIGN_SYNC'
-          AND (src_id NOT IN (SELECT id FROM nodes) OR dst_id NOT IN (SELECT id FROM nodes))
+          AND (src_id NOT IN (SELECT id FROM nodes) OR dst_id NOT IN (SELECT id FROM nodes)
+               OR json_extract(metadata_json, '$.found_in') NOT IN (SELECT path FROM files))
         "#,
         [],
     )?;
@@ -639,52 +635,23 @@ fn parse_design_url_meta(provider: &str, url: &str) -> (String, String) {
 }
 
 fn discover_local_prototype_files(repo_root: &Path, proto_dirs: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    let walker = WalkBuilder::new(repo_root)
-        .hidden(true)
-        .parents(false)
-        .ignore(false)
-        .git_ignore(true)
-        .git_global(false)
-        .require_git(false)
-        .filter_entry(|e| {
-            if e.depth() == 0 {
-                return true;
-            }
-            let name = e.file_name().to_string_lossy();
-            !matches!(
-                name.as_ref(),
-                ".git" | ".codegraph" | "target" | "node_modules" | "dist"
-            )
-        })
-        .build();
-
-    for entry in walker.flatten() {
-        if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
-            continue;
-        }
-        let Ok(rel) = entry.path().strip_prefix(repo_root) else {
-            continue;
-        };
-        let rel_str = rel.to_string_lossy().replace('\\', "/");
-        let low = rel_str.to_ascii_lowercase();
-        let is_proto_ext = low.ends_with(".html")
-            || low.ends_with(".htm")
-            || low.ends_with(".tsx")
-            || low.ends_with(".jsx");
-        if !is_proto_ext {
-            continue;
-        }
-        let in_dir = proto_dirs
-            .iter()
-            .any(|d| low.starts_with(&format!("{}/", d.to_ascii_lowercase())));
-        let is_artifact_name = low.contains(".artifact.");
-        if in_dir || is_artifact_name {
-            out.push(rel_str);
-        }
-    }
+    let mut out: Vec<String> = walk_repo(repo_root)
+        .filter_map(|entry| relative_path(repo_root, entry.path()))
+        .filter(|path| is_prototype_file(path, proto_dirs))
+        .collect();
     out.sort();
     out
+}
+
+pub(crate) fn is_prototype_file(rel_path: &str, proto_dirs: &[String]) -> bool {
+    let low = rel_path.to_ascii_lowercase();
+    let is_page = [".html", ".htm", ".tsx", ".jsx"].iter().any(|ext| low.ends_with(ext));
+    let in_prototype_dir = || {
+        proto_dirs
+            .iter()
+            .any(|dir| low.strip_prefix(&dir.to_ascii_lowercase()).is_some_and(|rest| rest.starts_with('/')))
+    };
+    is_page && (low.contains(".artifact.") || in_prototype_dir())
 }
 
 fn extract_html_title(html: &str) -> Option<String> {

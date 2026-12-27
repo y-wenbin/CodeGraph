@@ -43,7 +43,7 @@ codegraph index
 
 ## A Figma Code Connect link is missing
 
-Verify that your `*.figma.*` file imports or references the exact component symbol name defined in your codebase, then run `codegraph index`. If the database itself was corrupted or interrupted, rebuild it cleanly:
+Verify that your `*.figma.*` file imports or references the exact component symbol name defined in your codebase, then run `codegraph index`. An index that was interrupted is completed by the next command. If the database itself is damaged, rebuild it:
 
 ```sh
 rm .codegraph/graph.db*
@@ -67,6 +67,18 @@ CodeGraph skips a file when one of these is true:
 
 You can change the size limit in the [configuration](configuration.md#index-settings).
 
+## A route or a table is missing
+
+CodeGraph reads your code and does not run it. It can't find what is only known at run time:
+
+- **SQL that is built step by step**, with `+=`, `.append(...)` or `.join(...)`. Strings that are joined in one expression are found.
+- **NestJS prefixes** from `setGlobalPrefix`, versioning or `RouterModule`. The route is shown without them, so a call to `/api/orders` does not lead to `@Controller('orders')`. A path that is a constant, such as `@Get(PATHS.list)`, is skipped.
+- **Express prefixes** from `app.use('/api', router)`. The route is shown without them.
+
+## A file that I can no longer open is still in the graph
+
+If you take away the read permission of a file without changing it, its last known content stays in the graph. CodeGraph does not open unchanged files, which keeps every question fast. Change the file or delete it to update the graph.
+
 ## The port is in use
 
 Choose another port:
@@ -74,6 +86,10 @@ Choose another port:
 ```sh
 codegraph serve --port 7500
 ```
+
+## The server answers `403`
+
+The request came from a website, or it named a host that the server does not know. If you trust that name, start the server with `--allow-host <name>`. See [Which requests are accepted](mcp-reference.md#which-requests-are-accepted).
 
 ## `check` passes, but I expected a failure
 

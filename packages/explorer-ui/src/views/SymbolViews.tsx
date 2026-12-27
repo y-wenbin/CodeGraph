@@ -11,8 +11,6 @@ import { laneLayout, ringLayout } from "./layouts";
 
 const place = (file: string, line: number) => (file ? `${baseName(file)}:${line}` : "");
 
-/* ---------- Links: one step in every direction ---------- */
-
 const PER_SIDE = 12;
 
 export function LinksView() {
@@ -115,8 +113,6 @@ export function LinksView() {
     </>
   );
 }
-
-/* ---------- Flow: what runs, in order ---------- */
 
 const UX_KINDS = new Set(["ui_element", "ui_surface", "prototype", "design_component"]);
 const MAX_STEPS = 60;
@@ -253,8 +249,6 @@ function FlowBoard({ flow, inset }: { flow: Flow; inset: number }) {
     </>
   );
 }
-
-/* ---------- Impact: what depends on this, ring by ring ---------- */
 
 /** Cards drawn on each ring, nearest first. Beyond this they stop being readable. */
 const RING_CARDS = [14, 14, 10, 8, 8];

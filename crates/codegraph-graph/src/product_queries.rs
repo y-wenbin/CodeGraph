@@ -124,7 +124,7 @@ pub fn collect_product_context_for_node(
         .map(|l| (l.node_id.as_str(), l))
         .collect();
 
-    // Build reverse + HTTP-bridge adjacency so backend symbols trace back up to UI buttons & prototypes!
+    // From backend symbols up to the UI that reaches them
     let mut rev_adj: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut fwd_product: HashMap<&str, Vec<&Edge>> = HashMap::new();
     let mut callers_of_route: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -151,14 +151,14 @@ pub fn collect_product_context_for_node(
         }
     }
 
-    // Bridge routes in reverse: Route <- CALLS_ROUTE <- Frontend Handler
+    // Route <- CALLS_ROUTE <- frontend handler
     for (route_id, callers) in &callers_of_route {
         for c in callers {
             rev_adj.entry(*route_id).or_default().push(*c);
         }
     }
 
-    // Also include enclosing file node so file-level ticket/feature/design links surface cleanly
+    // Tickets, features and designs can be linked to the file instead of the symbol
     let mut seeds: Vec<&str> = vec![node_id];
     let file_id_owned: String;
     if let Some(n) = node_map.get(node_id) {
@@ -168,7 +168,6 @@ pub fn collect_product_context_for_node(
         }
     }
 
-    // Reverse BFS up to 5 hops to discover upstream callers, UI buttons, and UI surfaces
     let mut visited: HashSet<&str> = seeds.iter().copied().collect();
     let mut queue: VecDeque<(&str, usize)> = seeds.iter().map(|s| (*s, 0)).collect();
     while let Some((cur, depth)) = queue.pop_front() {
@@ -184,7 +183,7 @@ pub fn collect_product_context_for_node(
         }
     }
 
-    // Also expand 1 hop along product links from all visited nodes (so features bring their tickets/prototypes)
+    // Features bring their tickets and prototypes
     let mut ctx = NodeProductContext::default();
     let mut seen_ids: HashSet<String> = HashSet::new();
 
@@ -234,7 +233,6 @@ pub fn collect_product_context_for_node(
         }
     }
 
-    // Pull tickets/prototypes/flags attached to discovered Features
     for fid in feature_ids {
         if let Some(pe) = fwd_product.get(fid) {
             for e in pe {
@@ -350,7 +348,6 @@ pub fn product_map(store: &GraphStore, scope: Option<&str>) -> Result<ProductMap
 
 /// Full Design -> UI Button/Screen -> Frontend Handler -> HTTP Route -> Backend -> DB Table/Event vertical trace.
 pub fn trace_ux(store: &GraphStore, query: &str, max_depth: usize) -> Result<UxTraceResult> {
-    // Prefer UiElement -> UiSurface -> Prototype -> any node match
     let entry = if let Some(exact) = store.get_node(query)? {
         exact
     } else if let Some(h) = store.locate(query, Some(&NodeKind::UiElement), 1)?.into_iter().next() {
@@ -393,7 +390,7 @@ pub fn trace_ux(store: &GraphStore, query: &str, max_depth: usize) -> Result<UxT
                     e.provenance.as_str(),
                 ));
             }
-            // Bridge across HTTP boundary: Route -> EXPOSES_ROUTE handler (so frontend CallsRoute flows into backend!)
+            // Continue from the route into its handler
             EdgeKind::ExposesRoute => {
                 out_adj.entry(e.dst_id.as_str()).or_default().push((
                     e.src_id.as_str(),
@@ -401,7 +398,6 @@ pub fn trace_ux(store: &GraphStore, query: &str, max_depth: usize) -> Result<UxT
                     e.provenance.as_str(),
                 ));
             }
-            // If starting from a Prototype, step into implementing UI elements/surfaces
             EdgeKind::DesignedIn => {
                 if e.src_id == entry.id {
                     if let Some(dst) = node_map.get(e.dst_id.as_str()) {
@@ -429,7 +425,7 @@ pub fn trace_ux(store: &GraphStore, query: &str, max_depth: usize) -> Result<UxT
         }
     }
 
-    // Also include file-level prototypes for entry's file (e.g. Framer/Figma Free comment on CheckoutPage.tsx)
+    // A design can be linked in a comment that belongs to the file
     let entry_file_id = format!("file::{}", entry.file_path);
     for e in &edges {
         if e.kind == EdgeKind::DesignedIn

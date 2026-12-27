@@ -40,7 +40,6 @@ pub fn detect_utility_hubs(nodes: &[Node], edges: &[Edge]) -> HashSet<String> {
             || file_low.contains("logging")
             || file_low.contains("exceptions");
 
-        // High fan-in, low fan-out leaf utility OR explicitly named cross-cutting helper with >=3 callers
         if (ind >= 6 && outd <= 1) || (looks_like_util && ind >= 3 && outd <= 2) {
             hubs.insert(n.id.clone());
         }
@@ -84,7 +83,7 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
         *in_deg.entry(e.dst_id.as_str()).or_insert(0) += 1;
     }
 
-    // Build weighted undirected adjacency with IDF hub dampening
+    // Calls to hubs count for less, or shared helpers would pull unrelated domains together
     let mut adj: HashMap<String, Vec<(String, f64)>> = HashMap::new();
     let node_ids: HashSet<String> = nodes.iter().map(|n| n.id.clone()).collect();
     for e in &edges {
@@ -93,7 +92,6 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
         }
         let mut w = edge_base_weight(&e.kind) * e.confidence.max(0.2);
         let dst_in = in_deg.get(e.dst_id.as_str()).copied().unwrap_or(1) as f64;
-        // IDF dampening: heavily depended-upon utility hubs contribute minimal pull across domains
         if utility_hubs.contains(&e.dst_id) || utility_hubs.contains(&e.src_id) {
             w *= 0.12 / (1.0 + dst_in.ln());
         } else if dst_in > 4.0 {
@@ -103,7 +101,7 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
         adj.entry(e.dst_id.clone()).or_default().push((e.src_id.clone(), w));
     }
 
-    // Seed each node's module label by its directory/file stem so structural boundaries are respected
+    // Start from the file, so that modules follow the folder structure
     let mut labels: HashMap<String, String> = HashMap::new();
     let mut domain_by_node: HashMap<String, String> = HashMap::new();
     for n in &nodes {
@@ -113,7 +111,6 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
         labels.insert(n.id.clone(), mod_seed);
     }
 
-    // Deterministic weighted label propagation (6 iterations)
     let mut sorted_ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
     sorted_ids.sort();
 
@@ -121,7 +118,7 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
         let mut changed = 0usize;
         for nid in &sorted_ids {
             if utility_hubs.contains(nid) {
-                // Keep utility hubs anchored in their own utility module instead of absorbing callers
+                // A hub stays in its own module instead of joining its callers
                 continue;
             }
             let Some(nbrs) = adj.get(nid) else { continue };
@@ -130,7 +127,7 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
             }
             let cur_label = labels.get(nid).cloned().unwrap_or_default();
             let mut scores: BTreeMap<String, f64> = BTreeMap::new();
-            // Mild self-affinity prevents thrashing on weakly connected files
+            // Keeps weakly connected files from switching back and forth
             *scores.entry(cur_label.clone()).or_insert(0.0) += 0.9;
             for (nb, w) in nbrs {
                 if let Some(nb_label) = labels.get(nb) {
@@ -153,16 +150,13 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
         }
     }
 
-    // Group nodes into Level-1 modules and Level-0 domains
     let mut module_members: BTreeMap<String, Vec<&Node>> = BTreeMap::new();
     for n in &nodes {
         let mkey = labels.get(&n.id).cloned().unwrap_or_else(|| "root".into());
         module_members.entry(mkey).or_default().push(n);
     }
 
-    // Compute internal vs total incident edges for module cohesion.
-    // Exclude cross-cutting TESTS edges and dampened utility-hub edges so well-tested
-    // modules aren't penalized for test coverage or calling shared low-level helpers.
+    // Tests and shared helpers link to everything and say nothing about a module's cohesion
     let mut edge_by_mod_internal: HashMap<String, usize> = HashMap::new();
     let mut edge_by_mod_total: HashMap<String, usize> = HashMap::new();
     for e in &edges {
@@ -189,7 +183,6 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
     let mut cohesion_sum = 0.0f64;
 
     for (mkey, members) in &module_members {
-        // Majority domain of this module's members
         let mut dom_votes: BTreeMap<String, usize> = BTreeMap::new();
         for m in members {
             let d = domain_by_node.get(&m.id).cloned().unwrap_or_else(|| "core".into());
@@ -247,7 +240,6 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
         }
     }
 
-    // Create Level-0 Domain records with real domain-level cohesion
     let mut final_domain_by_node: HashMap<&str, &str> = HashMap::with_capacity(nodes.len());
     for n in &nodes {
         if let Some(mkey) = labels.get(&n.id) {
@@ -323,8 +315,7 @@ pub fn build_hierarchical_clusters(store: &mut GraphStore) -> Result<ClusterRepo
     store.replace_communities(&domain_comms)?;
     store.assign_node_communities(&assignments)?;
 
-    // Persist `is_hub` into each node's `metrics_json` so point queries (`context_pack`, `trace_flow`)
-    // can check hub status without scanning the entire graph.
+    // Stored on the node, so that queries can skip hubs without reading the whole graph
     let mut hub_metric_updates: Vec<(String, String)> = Vec::new();
     for n in &nodes {
         let is_hub = utility_hubs.contains(&n.id);
@@ -379,8 +370,7 @@ fn extract_module_seed(file_path: &str) -> String {
             "src" | "lib" | "app" | "tests" | "test" | "pkg" | "internal" | "cmd"
         )
     {
-        // Prevent monorepo/multi-crate files like `crate-a/src/lib.rs` and `crate-b/src/lib.rs`
-        // from colliding into a single shared `src/lib` module seed.
+        // `crate-a/src/lib.rs` and `crate-b/src/lib.rs` are different modules
         format!("{}/{}", parts[parts.len() - 3], parts[parts.len() - 1])
     } else if parts.len() >= 2 {
         format!("{}/{}", parts[parts.len() - 2], parts[parts.len() - 1])

@@ -9,7 +9,7 @@ use tempfile::tempdir;
 
 #[test]
 fn phase1_store_neighborhood_and_scale_latency() {
-    // 1. Verify WAL mode, FTS5 exact lookup, and 2-hop traversal on a small seeded graph.
+    // Verify WAL mode, FTS5 exact lookup, and 2-hop traversal on a small seeded graph.
     let dir = tempdir().unwrap();
     let mut store = GraphStore::open(&dir.path().join("neighborhood.db")).unwrap();
 
@@ -66,7 +66,7 @@ fn phase1_store_neighborhood_and_scale_latency() {
         rev.len() + fwd.len()
     );
 
-    // 2. Synthetic 1,800-node / 3,598-edge scale benchmark verifying WAL + FTS5 <50ms latency
+    // Synthetic 1,800-node / 3,598-edge scale benchmark verifying WAL + FTS5 <50ms latency
     let mut scale_store = GraphStore::open(&dir.path().join("scale_1800.db")).unwrap();
     let mut nodes = Vec::with_capacity(1800);
     let mut edges = Vec::with_capacity(3600);
@@ -290,7 +290,7 @@ fn phase1_forward_atomic_file_delta_edit_and_delete() {
     );
     store.replace_file_graph(&file_v2, &[new_fn], &[]).unwrap();
 
-    // Old symbol MUST be gone from FTS5 immediately; new symbol MUST be searchable
+    // Old symbol must be gone from FTS5 immediately; new symbol must be searchable
     assert!(store.locate("legacyCharge", None, 5).unwrap().is_empty());
     assert_eq!(store.locate("modernCharge", None, 5).unwrap().len(), 1);
 

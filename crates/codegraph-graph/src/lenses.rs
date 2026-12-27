@@ -303,7 +303,6 @@ pub fn sequence_trace(
                 ));
             }
             EdgeKind::ExposesRoute => {
-                // Bridge HTTP route to server handler AND handler to route
                 out_adj.entry(e.dst_id.as_str()).or_default().push((
                     e.src_id.as_str(),
                     "HANDLED_BY",
@@ -365,7 +364,7 @@ pub fn sequence_trace(
                 let Some(dst_node) = node_map.get(dst_id) else {
                     continue;
                 };
-                // Avoid ping-ponging back to the immediately preceding node across ExposesRoute
+                // A route leads to its handler and back; don't return to where we came from
                 if visited.contains(dst_id) && ek == "EXPOSES_ROUTE" {
                     continue;
                 }

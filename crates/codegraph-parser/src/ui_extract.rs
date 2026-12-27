@@ -1,4 +1,6 @@
+use crate::source::read_source;
 use crate::lang::Language;
+use crate::literals::SourceText;
 use anyhow::Result;
 use codegraph_store::{Edge, EdgeKind, GraphStore, Node, NodeKind, Provenance};
 use serde::{Deserialize, Serialize};
@@ -26,7 +28,7 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
         .filter(|f| enriched.get(&f.path).map(|s| s.as_str()) != Some(f.content_hash.as_str()))
         .collect();
 
-    // Fast path: zero dirty files -> prune any orphaned flags and return live SQLite counts (0 disk reads)
+    // Nothing changed, but deleted files can leave nodes behind
     if dirty_files.is_empty() {
         prune_orphaned_feature_flags(store)?;
         return query_ui_report(store);
@@ -41,7 +43,6 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
 
     let existing_nodes = store.list_nodes()?;
 
-    // Index non-UI code symbols by (file, name), global name, and file span
     let mut symbols_by_file: HashMap<String, Vec<&Node>> = HashMap::new();
     let mut by_file_name: HashMap<(String, String), String> = HashMap::new();
     let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
@@ -53,7 +54,7 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
             n.kind,
             NodeKind::UiSurface | NodeKind::UiElement | NodeKind::FeatureFlag
         ) {
-            // Preserve surviving clean UiElement lookup entries for incremental E2E linking
+            // E2E tests can target elements of unchanged files
             if !full_refresh && n.kind == NodeKind::UiElement && !dirty_paths.contains(n.file_path.as_str()) {
                 label_to_ui_id.insert(n.name.to_ascii_lowercase(), n.id.clone());
                 if let Ok(m) = serde_json::from_str::<serde_json::Value>(&n.metrics_json) {
@@ -67,8 +68,8 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
             }
             continue;
         }
-        symbols_by_file.entry(n.file_path.clone()).or_default().push(n);
-        if n.kind != NodeKind::File {
+        if n.kind.is_code_symbol() {
+            symbols_by_file.entry(n.file_path.clone()).or_default().push(n);
             by_file_name
                 .entry((n.file_path.clone(), n.name.clone()))
                 .or_insert_with(|| n.id.clone());
@@ -79,10 +80,9 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
     let mut new_nodes: HashMap<String, Node> = HashMap::new();
     let mut new_edges: Vec<Edge> = Vec::new();
 
-    // 1. Parse ONLY dirty files for feature flags and TSX / JSX UI surfaces + elements + TRIGGERS
     for f in &dirty_files {
         let abs = repo_root.join(&f.path);
-        let Ok(content) = std::fs::read_to_string(&abs) else {
+        let Some(content) = read_source(&abs) else {
             continue;
         };
         let file_syms = symbols_by_file
@@ -90,10 +90,10 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
             .map(|v| v.as_slice())
             .unwrap_or(&[]);
 
-        // Feature flags can appear in any language file (frontend or backend)
-        for (idx, line) in content.lines().enumerate() {
-            let line_no = idx as i64 + 1;
-            if let Some(flag_name) = detect_feature_flag(line) {
+        // Flags can be used in any language
+        let text = SourceText::new(&f.path, &content);
+        for (line_no, line_start, line) in text.lines() {
+            if let Some(flag_name) = detect_feature_flag(line, line_start, &text) {
                 let flag_id = format!("flag::{flag_name}");
                 new_nodes.entry(flag_id.clone()).or_insert_with(|| {
                     Node::new(
@@ -139,7 +139,6 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
             continue;
         };
 
-        // Determine default UiSurface for this UI file (Next.js page or component file)
         let surface_name = infer_surface_name(&f.path);
         let surface_id = format!("ui_surface::{}", f.path);
         let mut surface_created = false;
@@ -153,7 +152,6 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
             &mut extracted_routes,
         );
 
-        // Register explicit `<Route path="/..." element={<Comp />} />` surfaces
         for (route_path, comp_name, line_no) in extracted_routes {
             let rid = format!("ui_surface::route::{route_path}");
             let label = comp_name
@@ -203,7 +201,6 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
                 );
                 surface_created = true;
             }
-            // Link UiSurface -> file node
             new_edges.push(Edge::new(
                 surface_id.clone(),
                 format!("file::{}", f.path),
@@ -273,7 +270,6 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
                 ));
             }
 
-            // Link UiElement --TRIGGERS--> resolved handler symbol(s)
             for handler_name in &el.handler_calls {
                 if let Some(target_id) =
                     resolve_handler_target(&f.path, handler_name, &by_file_name, &by_name)
@@ -293,8 +289,7 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
         }
     }
 
-    // 2. Link E2E tests (Playwright / Cypress / Testing Library) via VERIFIED_BY_E2E
-    // Scan all test files only when UI files changed; otherwise scan only dirty test files.
+    // A changed UI file can affect every E2E test
     if !testid_to_ui_id.is_empty() || !label_to_ui_id.is_empty() {
         let test_files_to_scan: Vec<_> = if full_refresh || any_dirty_ui_file {
             files.iter().filter(|f| crate::lang::is_test_file(&f.path)).collect()
@@ -308,7 +303,7 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
 
         for f in test_files_to_scan {
             let abs = repo_root.join(&f.path);
-            let Ok(content) = std::fs::read_to_string(&abs) else {
+            let Some(content) = read_source(&abs) else {
                 continue;
             };
             let file_syms = symbols_by_file
@@ -348,7 +343,6 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
         }
     }
 
-    // Refresh UI nodes & UiExtracted edges atomically in one transaction
     let nodes_vec: Vec<Node> = new_nodes.into_values().collect();
     {
         let tx = store.conn_mut().transaction()?;
@@ -365,7 +359,8 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
                     DELETE FROM edges
                     WHERE provenance = 'UI_EXTRACTED'
                       AND (src_id IN (SELECT id FROM nodes WHERE file_path = ?1)
-                           OR dst_id IN (SELECT id FROM nodes WHERE file_path = ?1))
+                           OR dst_id IN (SELECT id FROM nodes
+                                         WHERE file_path = ?1 AND kind IN ('ui_surface', 'ui_element')))
                     "#,
                 )?;
                 let mut del_nodes = tx.prepare_cached(
@@ -395,6 +390,7 @@ pub fn extract_ui_layer(repo_root: &Path, store: &mut GraphStore) -> Result<UiEx
             "#,
             [],
         )?;
+        GraphStore::settle_shared_node_locations_in_tx(&tx, "UI_EXTRACTED")?;
         tx.commit()?;
     }
 
@@ -511,7 +507,7 @@ fn walk_jsx(
                         }
                     }
 
-                    // Keep elements with meaningful UX identity OR event bindings
+                    // Elements without a label, id or event handler say nothing to a reader
                     if testid.is_some()
                         || aria_label.is_some()
                         || text_label.is_some()
@@ -623,7 +619,7 @@ fn extract_jsx_visible_text(elem: TsNode<'_>, source: &str) -> Option<String> {
                 parts.push(t.to_string());
             }
         } else if ch.kind() == "jsx_expression" {
-            // Capture literal string labels inside `{saving ? "Saving..." : "Pin Annotation"}`
+            // `{saving ? "Saving..." : "Pin Annotation"}`
             let raw = ch.utf8_text(source.as_bytes()).unwrap_or("");
             for seg in raw.split('"').skip(1).step_by(2) {
                 let s = seg.trim();
@@ -642,13 +638,12 @@ fn extract_jsx_visible_text(elem: TsNode<'_>, source: &str) -> Option<String> {
 }
 
 fn collect_handler_idents(expr: &str, out: &mut Vec<String>) {
-    // Capture direct identifier (`handleSubmit`) or called functions (`runImpactLens(node.id)`, `api.reindex()`)
+    // `handleSubmit`, or the function called in `runImpactLens(node.id)` and `api.reindex()`
     let trimmed = expr.trim();
     if trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !trimmed.is_empty() {
         out.push(trimmed.to_string());
         return;
     }
-    // Scan identifier tokens preceding `(` or after `.`
     let bytes = trimmed.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -715,13 +710,13 @@ fn looks_like_surface_file(rel_path: &str) -> bool {
 
 fn find_enclosing_symbol(syms: &[&Node], file_path: &str, line_no: i64) -> String {
     syms.iter()
-        .filter(|n| n.kind != NodeKind::File && n.start_line <= line_no && n.end_line >= line_no)
+        .filter(|n| n.start_line <= line_no && n.end_line >= line_no)
         .min_by_key(|n| (n.end_line - n.start_line).max(0))
         .map(|n| n.id.clone())
         .unwrap_or_else(|| format!("file::{file_path}"))
 }
 
-fn detect_feature_flag(line: &str) -> Option<String> {
+fn detect_feature_flag(line: &str, line_start: usize, text: &SourceText<'_>) -> Option<String> {
     for pat in [
         "useFeatureFlag(",
         "isFeatureEnabled(",
@@ -731,7 +726,7 @@ fn detect_feature_flag(line: &str) -> Option<String> {
         if let Some(pos) = line.find(pat) {
             let after = &line[pos + pat.len()..];
             if let Some(val) = extract_first_quoted(after) {
-                if !val.is_empty() {
+                if !val.is_empty() && text.is_code(line_start + pos) {
                     return Some(val);
                 }
             }
@@ -743,7 +738,7 @@ fn detect_feature_flag(line: &str) -> Option<String> {
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
             .collect();
-        if name.len() > "FEATURE_".len() {
+        if name.len() > "FEATURE_".len() && !text.is_test_fixture(line_start + pos) {
             return Some(name);
         }
     }

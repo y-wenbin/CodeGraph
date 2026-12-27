@@ -284,5 +284,31 @@ curl -X POST http://127.0.0.1:7421/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"locate","arguments":{"query":"Pay Now","limit":1}}}'
 ```
 
+Each agent that sends `initialize` gets its own session, in the `Mcp-Session-Id` header of the answer. It sends that header with every later request, and its project then stays separate from those of other agents. Without a session, as in the example above, pass `repo` to choose a project.
+
+### Which requests are accepted
+
+The server only answers requests that name `localhost` or an IP address as their host, and web pages that come from this computer. A website that you visit cannot use it.
+
+Every web app that runs on this computer can, on any port. See the [security policy](../SECURITY.md#local-http-servers) if you run apps that you do not trust.
+
+If an agent reaches the server under another name, allow that name. This is the case for a container that uses `host.docker.internal`:
+
+```sh
+codegraph daemon --port 7421 --allow-host host.docker.internal
+```
+
+### Remote access
+
+The server has no login and uses plain HTTP, so keep it on `127.0.0.1`. Nothing leaves your computer that way, and HTTPS would add certificates without more protection.
+
+To reach it from another computer, put something in front that checks who connects and encrypts the traffic. The simplest is an SSH tunnel, which needs no other settings:
+
+```sh
+ssh -N -L 7421:127.0.0.1:7421 you@your-server
+```
+
+A VPN such as Tailscale, or a reverse proxy such as Caddy with HTTPS and a login, also works. Give the name that agents connect to with `--allow-host graph.example.com`.
+
 > [!WARNING]
-> The server has no login. Keep it on `127.0.0.1`, or put it on a network that you control. Add `--read-only` for agents that should not write.
+> With `--host 0.0.0.0`, everyone on the network can read your code. Add `--read-only` for agents that should not write.

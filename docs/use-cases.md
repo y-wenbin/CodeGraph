@@ -88,7 +88,7 @@ The result includes callers, contracts, tables, events, notes and tests. CodeGra
 
 In the Explorer, select a symbol and press <kbd>8</kbd>. The rings show how far a change can travel.
 
-![Impact shows 25 symbols and 7 tests for detect_file_cycles](assets/gifs/impact.gif)
+![Impact shows 26 symbols and 8 tests for detect_file_cycles](assets/gifs/impact.gif)
 
 **Ask your agent:**
 
@@ -218,7 +218,9 @@ codegraph index
 codegraph check
 ```
 
-![The check fails and shows the path](assets/gifs/policy.gif)
+Or ask your agent whether the change follows the rules:
+
+![The agent runs the check, which fails and shows the path](assets/gifs/policy.gif)
 
 The message names the rule and the path: `saveDraft (web/SaveDraft.tsx:1) -> orders (api/orders.ts:4)`. The command exits with code 1, so CI stops.
 

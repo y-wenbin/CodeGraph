@@ -27,7 +27,7 @@ fn phase_e2_forward_mcp_overview_sequence_and_erd_lenses() {
     index_repository(&demo_repo, &mut store, false).unwrap();
     run_adaptive_enrichment(&demo_repo, &mut store, None).unwrap();
 
-    // 1. tools/list exposes all 19 MCP tools including the 3 new lenses
+    // tools/list exposes all 19 MCP tools including the 3 new lenses
     let list = handle_jsonrpc_request(
         &demo_repo,
         &mut store,
@@ -45,7 +45,7 @@ fn phase_e2_forward_mcp_overview_sequence_and_erd_lenses() {
     assert!(tool_names.contains(&"sequence_trace"));
     assert!(tool_names.contains(&"data_erd_map"));
 
-    // 2. full_graph_overview returns bounded topology
+    // full_graph_overview returns bounded topology
     let ov = handle_jsonrpc_request(
         &demo_repo,
         &mut store,
@@ -56,7 +56,7 @@ fn phase_e2_forward_mcp_overview_sequence_and_erd_lenses() {
     assert!(ov_data["nodes"].as_array().unwrap().len() <= 20);
     assert!(!ov_data["domains"].as_array().unwrap().is_empty());
 
-    // 3. sequence_trace("Pay Now") emits multi-lifeline cross-layer swimlane messages
+    // sequence_trace("Pay Now") emits multi-lifeline cross-layer swimlane messages
     let seq = handle_jsonrpc_request(
         &demo_repo,
         &mut store,
@@ -77,7 +77,7 @@ fn phase_e2_forward_mcp_overview_sequence_and_erd_lenses() {
     assert!(lifelines.contains(&"route"));
     assert!(lifelines.contains(&"db"));
 
-    // 4. data_erd_map captures orders + inventory tables and order.created event
+    // data_erd_map captures orders + inventory tables and order.created event
     let erd = handle_jsonrpc_request(
         &demo_repo,
         &mut store,
@@ -217,7 +217,7 @@ max_cycles: 0
     index_repository(&repo, &mut store, false).unwrap();
     run_adaptive_enrichment(&repo, &mut store, None).unwrap();
 
-    // 1. Transitive violation web -> helper -> db MUST fail the policy gate
+    // Transitive violation web -> helper -> db must fail the policy gate
     let rep_fail = evaluate_policy(&repo, &store, None).unwrap();
     assert!(!rep_fail.passed, "expected policy check to fail on transitive web -> db path");
     assert!(
@@ -229,7 +229,7 @@ max_cycles: 0
         rep_fail.violations
     );
 
-    // 2. Fix violation (remove web -> helper import/call) -> MUST pass!
+    // Fix violation (remove web -> helper import/call) -> must pass
     std::fs::write(
         repo.join("web/page.ts"),
         "export function renderPage() { return 'clean'; }\n",

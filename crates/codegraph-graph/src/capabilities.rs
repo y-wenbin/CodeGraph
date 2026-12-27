@@ -42,7 +42,7 @@ pub fn probe_capabilities(repo_root: &Path, store: &GraphStore) -> Result<Capabi
         }
     }
 
-    // Check prototype directories directly on disk (e.g., HTML Claude Artifacts not in 10 code langs)
+    // Prototypes can be HTML files, which are not indexed as source
     for proto_dir in ["prototypes", "designs", "mockups"] {
         if repo_root.join(proto_dir).is_dir() {
             design_sources.insert("local_prototype_artifacts".to_string());
@@ -60,7 +60,6 @@ pub fn probe_capabilities(repo_root: &Path, store: &GraphStore) -> Result<Capabi
         ticket_sources.insert("git_diff_hunks".to_string());
     }
 
-    // Check ticket snapshots (JSON/YAML/CSV)
     for f in [
         ".codegraph/tickets.json",
         ".codegraph/tickets.yaml",
@@ -71,7 +70,6 @@ pub fn probe_capabilities(repo_root: &Path, store: &GraphStore) -> Result<Capabi
         }
     }
 
-    // Check local `gh` CLI availability without making any network call
     let gh_probe = if cfg!(windows) { "where" } else { "which" };
     if Command::new(gh_probe)
         .arg("gh")
@@ -82,7 +80,6 @@ pub fn probe_capabilities(repo_root: &Path, store: &GraphStore) -> Result<Capabi
         ticket_sources.insert("github_cli_available".to_string());
     }
 
-    // Inspect persisted external_links & node kinds for active providers
     for link in store.list_external_links(None)? {
         match link.provider.as_str() {
             "figma" | "framer" | "claude_artifact" | "penpot" | "storybook" | "local_prototype" => {

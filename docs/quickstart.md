@@ -2,7 +2,7 @@
 
 **English** · [简体中文](quickstart_ZH.md) · [日本語](quickstart_JA.md)
 
-This guide takes about ten minutes. At the end, you will have an indexed repository, a connected coding agent and one CI rule.
+CodeGraph is the free, agnostic and local knowledge graph for you and your agents. This guide takes about ten minutes. At the end, you will have an indexed repository, a connected coding agent and one CI rule.
 
 ## Before you start
 
@@ -15,6 +15,16 @@ You need:
 To build from source, you also need Rust 1.80 or later, Node 20 or later, and pnpm.
 
 ## 1. Install CodeGraph
+
+**By asking your coding agent**
+
+```text
+Install CodeGraph from https://github.com/y-wenbin/CodeGraph
+```
+
+![Asking Claude Code to install CodeGraph](assets/gifs/install.gif)
+
+To install it yourself, use one of the commands below.
 
 **macOS and Linux**
 
@@ -70,7 +80,9 @@ git commit -m "Start the demo"
 codegraph index
 ```
 
-![codegraph index reads the files and prints a summary](assets/gifs/quickstart.gif)
+If your coding agent is already connected, you can ask for it in your own words:
+
+![Asking Claude Code to build the knowledge graph, until the Explorer opens](assets/gifs/quickstart.gif)
 
 CodeGraph writes one database, `.codegraph/graph.db`. It also tells git to ignore that file, so you will not commit it by accident.
 
@@ -123,6 +135,7 @@ Choose your tool:
 | Claude Code | `claude mcp add --scope user codegraph -- codegraph mcp` |
 | Codex | `codex mcp add codegraph -- codegraph mcp` |
 | Cursor | `codegraph setup --harness cursor --scope project` |
+| VS Code / Copilot | `codegraph setup --harness vscode --scope global` |
 | OpenCode | `codegraph setup --harness opencode --scope global` |
 | Antigravity | `codegraph setup --harness antigravity --scope global` |
 | DeepSeek Harness | `codegraph setup --harness deepseek-harness --scope project` |

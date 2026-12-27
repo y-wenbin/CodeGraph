@@ -30,7 +30,7 @@ fn phase_e1b_forward_commit_verified_agent_knowledge_lifecycle_and_readonly() {
     index_repository(&repo, &mut store, false).unwrap();
     run_adaptive_enrichment(&repo, &mut store, None).unwrap();
 
-    // 1. Reject invalid anchors (missing file, path traversal, out-of-range line, bad commit)
+    // Reject invalid anchors (missing file, path traversal, out-of-range line, bad commit)
     let bad_path = handle_jsonrpc_request(
         &repo,
         &mut store,
@@ -71,7 +71,7 @@ fn phase_e1b_forward_commit_verified_agent_knowledge_lifecycle_and_readonly() {
     .unwrap();
     assert_eq!(bad_line["result"]["isError"], true);
 
-    // 2. Valid upsert_concept persists to .codegraph/knowledge.yaml under AgentInferred
+    // Valid upsert_concept persists to .codegraph/knowledge.yaml under AgentInferred
     let ok_concept = handle_jsonrpc_request(
         &repo,
         &mut store,
@@ -99,7 +99,7 @@ fn phase_e1b_forward_commit_verified_agent_knowledge_lifecycle_and_readonly() {
         .to_string();
     assert_eq!(concept_id, "concept::idempotent-billing");
 
-    // 3. Valid link_nodes connects concept -> chargeCard under Provenance::AgentInferred
+    // Valid link_nodes connects concept -> chargeCard under Provenance::AgentInferred
     let charge_id = store.locate("chargeCard", None, 1).unwrap()[0].node.id.clone();
     let ok_link = handle_jsonrpc_request(
         &repo,
@@ -140,7 +140,7 @@ fn phase_e1b_forward_commit_verified_agent_knowledge_lifecycle_and_readonly() {
         "context_pack should include linked agent concepts"
     );
 
-    // 4. --read-only MCP session MUST reject upsert_concept and link_nodes
+    // --read-only MCP session must reject upsert_concept and link_nodes
     let home = dir.path().join("cg_home");
     let mut ro_session = McpSession::new(repo.clone(), true, StorageMode::Local, home, None);
     let ro_concept = ro_session
@@ -176,7 +176,7 @@ fn phase_e1b_forward_commit_verified_agent_knowledge_lifecycle_and_readonly() {
         .unwrap();
     assert_eq!(ro_link["result"]["isError"], true);
 
-    // 5. Anchor staleness detection on re-index: delete src/notes.ts -> link becomes stale!
+    // Anchor staleness detection on re-index: delete src/notes.ts -> link becomes stale
     std::fs::remove_file(repo.join("src/notes.ts")).unwrap();
     sync_dirty_files(&repo, &mut store).unwrap();
     let enr = run_adaptive_enrichment(&repo, &mut store, None).unwrap();
@@ -186,7 +186,7 @@ fn phase_e1b_forward_commit_verified_agent_knowledge_lifecycle_and_readonly() {
     assert!(manifest_after.links[0].stale);
     assert!(!manifest_after.links[0].stale_reason.is_empty());
 
-    // 6. Human Approve promotes link provenance to HUMAN_ANNOTATED; Dismiss removes concept & link
+    // Human Approve promotes link provenance to HUMAN_ANNOTATED; Dismiss removes concept & link
     let rep_app = review_knowledge_item(&repo, &mut store, "link", &link_id, "approve").unwrap();
     assert_eq!(rep_app.approved_items, 1);
     let in_edges_approved = store.neighbors_in(&charge_id).unwrap();

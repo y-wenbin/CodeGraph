@@ -8,7 +8,7 @@ fn phase_p1_backtest_v1_to_v2_lossless_schema_migration() {
     let dir = tempdir().unwrap();
     let db_path = dir.path().join("legacy_v1.db");
 
-    // 1. Seed a DB and simulate a pre-v2 schema (drop external_links + set schema_version='1').
+    // Seed a DB and simulate a pre-v2 schema (drop external_links + set schema_version='1').
     {
         let mut store = GraphStore::open(&db_path).unwrap();
         store
@@ -36,7 +36,7 @@ fn phase_p1_backtest_v1_to_v2_lossless_schema_migration() {
         assert_eq!(store.get_meta("schema_version").unwrap().as_deref(), Some("1"));
     }
 
-    // 2. Reopening migrates transparently to the current schema with zero data loss.
+    // Reopening migrates transparently to the current schema.
     let store = GraphStore::open(&db_path).unwrap();
     assert_eq!(
         store.get_meta("schema_version").unwrap().as_deref(),
@@ -159,7 +159,7 @@ fn phase_p1_forward_provider_agnostic_product_design_and_ticket_ontology() {
         ])
         .unwrap();
 
-    // FTS5 immediately searches across UI labels, prototype names, and Lark ticket descriptions!
+    // FTS5 immediately searches across UI labels, prototype names, and Lark ticket descriptions
     assert!(!store.locate("Pay Now", Some(&NodeKind::UiElement), 5).unwrap().is_empty());
     assert!(!store.locate("idempotent Stripe", Some(&NodeKind::Ticket), 5).unwrap().is_empty());
     assert_eq!(store.find_external_links_by_external_id("LARK-88").unwrap().len(), 1);

@@ -41,12 +41,18 @@ function withRepo(url: string): string {
   return `${url}${sep}repo=${encodeURIComponent(activeRepoId)}`;
 }
 
+export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, body: string) {
+    super(`HTTP ${status}: ${body}`);
+    this.status = status;
+  }
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(withRepo(url));
-  if (!res.ok) {
-    const msg = await res.text();
-    throw new Error(`HTTP ${res.status}: ${msg}`);
-  }
+  if (!res.ok) throw new HttpError(res.status, await res.text());
   return res.json() as Promise<T>;
 }
 

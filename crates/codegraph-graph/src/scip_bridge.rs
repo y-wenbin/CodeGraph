@@ -123,7 +123,7 @@ pub fn upgrade_with_scip_json(
         symbols_by_file.entry(n.file_path.clone()).or_default().push(n);
     }
 
-    // Pass 1: Map every SCIP symbol string to our canonical SQLite node_id via its Definition occurrence
+    // SCIP symbol -> our node, matched where it is defined
     let mut scip_sym_to_node: HashMap<String, String> = HashMap::new();
     for doc in &index.documents {
         let rel = doc.relative_path.replace('\\', "/");
@@ -141,7 +141,6 @@ pub fn upgrade_with_scip_json(
     let mut verified_edges: Vec<Edge> = Vec::new();
     let mut upgraded_pairs: Vec<(String, String)> = Vec::new();
 
-    // Pass 2: Emit COMPILER_VERIFIED reference & relationship edges
     for doc in &index.documents {
         let rel = doc.relative_path.replace('\\', "/");
         let file_nodes = symbols_by_file.get(&rel).map(|v| v.as_slice()).unwrap_or(&[]);
@@ -177,7 +176,6 @@ pub fn upgrade_with_scip_json(
             }
         }
 
-        // Occurrence-level references -> exact enclosing caller -> target definition
         for occ in &doc.occurrences {
             if (occ.symbol_roles & SCIP_ROLE_DEFINITION) != 0 {
                 continue;
@@ -204,7 +202,7 @@ pub fn upgrade_with_scip_json(
         }
     }
 
-    // Upgrade existing AST/INFERRED edges matching verified (src, dst) pairs to COMPILER_VERIFIED
+    // The compiler confirmed these, so they are no longer guesses
     let mut edges_upgraded = 0usize;
     for (src, dst) in &upgraded_pairs {
         let changed = store.conn().execute(
@@ -232,7 +230,6 @@ pub fn upgrade_with_scip_json(
 }
 
 fn match_node_at_line(file_nodes: &[&Node], line_1based: i64) -> Option<String> {
-    // Exact start_line match preferred; otherwise tightest enclosing non-file symbol
     if let Some(exact) = file_nodes
         .iter()
         .find(|n| n.start_line == line_1based && n.kind != codegraph_store::NodeKind::File)

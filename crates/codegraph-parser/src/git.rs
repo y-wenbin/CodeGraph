@@ -1,9 +1,14 @@
+use crate::source::read_source;
 use crate::extract::file_node_id;
+use crate::literals::SourceText;
 use anyhow::Result;
 use codegraph_store::{Edge, EdgeKind, GraphStore, Node, NodeKind, Provenance};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
+
+/// Starts the qualified name of a ticket that only comments mention.
+const INLINE_TICKET: &str = "ticket::inline::";
 
 #[derive(Debug, Clone, Default)]
 pub struct GitSignalsReport {
@@ -66,8 +71,11 @@ pub fn mine_git_signals_with_hunk_limit(
 
     let output = Command::new("git")
         .args([
+            "-c",
+            "core.quotepath=false",
             "log",
             &format!("-n{max_commits}"),
+            "--relative",
             "--name-only",
             "--pretty=format:__COMMIT__|%ct",
         ])
@@ -210,8 +218,11 @@ fn mine_diff_hunk_tickets(
 ) -> Result<(Vec<Node>, Vec<Edge>, usize)> {
     let output = Command::new("git")
         .args([
+            "-c",
+            "core.quotepath=false",
             "log",
             &format!("-n{max_commits}"),
+            "--relative",
             "-p",
             "--unified=0",
             "--no-color",
@@ -233,7 +244,7 @@ fn mine_diff_hunk_tickets(
     for n in all_nodes {
         if n.kind == NodeKind::Ticket {
             existing_tickets.insert(n.id.clone(), n);
-        } else if n.kind != NodeKind::File {
+        } else if n.kind.is_code_symbol() {
             syms_by_file.entry(n.file_path.clone()).or_default().push(n);
         }
     }
@@ -259,7 +270,7 @@ fn mine_diff_hunk_tickets(
 
             for tk in &cur_tickets {
                 let tid = format!("ticket::{tk}");
-                // Preserve richer metadata if already synced from a ticket tracker
+                // A synced ticket has more details than a commit message
                 if let Some(existing) = existing_tickets.get(&tid) {
                     ticket_nodes.entry(tid).or_insert_with(|| existing.clone());
                 } else {
@@ -380,41 +391,23 @@ pub fn mine_inline_ticket_tags(repo_root: &Path, store: &mut GraphStore) -> Resu
     }
 
     let dirty_paths: HashSet<&str> = dirty_files.iter().map(|f| f.path.as_str()).collect();
-    let existing_tickets: HashSet<String> = store
-        .list_nodes_by_kind(&NodeKind::Ticket)?
-        .into_iter()
-        .map(|n| n.id)
-        .collect();
-
     let mut new_nodes: HashMap<String, Node> = HashMap::new();
     let mut new_edges: Vec<Edge> = Vec::new();
 
     for f in &dirty_files {
         let abs = repo_root.join(&f.path);
-        let Ok(content) = std::fs::read_to_string(&abs) else {
+        let Some(content) = read_source(&abs) else {
             continue;
         };
         let file_nodes = store.list_nodes_in_file(&f.path)?;
         let file_syms: Vec<&Node> = file_nodes
             .iter()
-            .filter(|n| {
-                matches!(
-                    n.kind,
-                    NodeKind::Module
-                        | NodeKind::Class
-                        | NodeKind::Interface
-                        | NodeKind::Struct
-                        | NodeKind::Trait
-                        | NodeKind::Enum
-                        | NodeKind::Function
-                        | NodeKind::Method
-                        | NodeKind::Test
-                )
-            })
+            .filter(|n| n.kind.is_code_symbol())
             .collect();
 
         let lines: Vec<&str> = content.lines().collect();
-        for (idx, line) in lines.iter().enumerate() {
+        let text = SourceText::new(&f.path, &content);
+        for (idx, (_, line_start, line)) in text.lines().enumerate() {
             let trimmed = line.trim();
             let is_standalone_comment = trimmed.starts_with("//")
                 || trimmed.starts_with('#')
@@ -433,10 +426,15 @@ pub fn mine_inline_ticket_tags(repo_root: &Path, store: &mut GraphStore) -> Resu
             if keys.is_empty() {
                 continue;
             }
+            // A comment quoted in a string (a fixture or code sample) tracks nothing
+            let first_char = line_start + (line.len() - line.trim_start().len());
+            if is_standalone_comment && text.in_string(first_char) {
+                continue;
+            }
             let line_no = idx as i64 + 1;
 
-            // 1. Standalone doc/header comment immediately preceding a declaration (skipping
-            //    contiguous comments and decorators/attributes) attaches to that declaration.
+            // A comment above a declaration belongs to it, also with decorators or other comments
+            // in between
             let mut leading_target: Option<String> = None;
             if is_standalone_comment {
                 let mut look = idx + 1;
@@ -467,8 +465,7 @@ pub fn mine_inline_ticket_tags(repo_root: &Path, store: &mut GraphStore) -> Resu
                 }
             }
 
-            // 2. Otherwise attach to the innermost strictly enclosing symbol (never stealing a
-            //    sibling symbol below a closing brace).
+            // Otherwise it belongs to the symbol around it
             let owner = leading_target
                 .or_else(|| {
                     file_syms
@@ -481,21 +478,19 @@ pub fn mine_inline_ticket_tags(repo_root: &Path, store: &mut GraphStore) -> Resu
 
             for tk in keys {
                 let tid = format!("ticket::{tk}");
-                if !existing_tickets.contains(&tid) {
-                    new_nodes.entry(tid.clone()).or_insert_with(|| {
-                        let mut n = Node::new(
-                            tid.clone(),
-                            NodeKind::Ticket,
-                            tk.clone(),
-                            format!("ticket::inline::{tk}"),
-                            f.path.clone(),
-                            line_no,
-                            line_no,
-                        );
-                        n.docstring = trimmed.chars().take(160).collect();
-                        n
-                    });
-                }
+                new_nodes.entry(tid.clone()).or_insert_with(|| {
+                    let mut n = Node::new(
+                        tid.clone(),
+                        NodeKind::Ticket,
+                        tk.clone(),
+                        format!("{INLINE_TICKET}{tk}"),
+                        f.path.clone(),
+                        line_no,
+                        line_no,
+                    );
+                    n.docstring = trimmed.chars().take(160).collect();
+                    n
+                });
                 new_edges.push(Edge::new(
                     owner.clone(),
                     tid,
@@ -508,7 +503,6 @@ pub fn mine_inline_ticket_tags(repo_root: &Path, store: &mut GraphStore) -> Resu
         }
     }
 
-    // Clear stale inline TICKET_SYNC edges for dirty files only
     {
         let tx = store.conn_mut().transaction()?;
         {
@@ -524,15 +518,20 @@ pub fn mine_inline_ticket_tags(repo_root: &Path, store: &mut GraphStore) -> Resu
                 del.execute([*p])?;
             }
         }
+        // A synced ticket or one from a commit has more details than a comment
+        let is_from_elsewhere = |known: &Node| !known.qualified_name.starts_with(INLINE_TICKET);
+        GraphStore::upsert_first_uses_in_tx(&tx, new_nodes.into_values(), is_from_elsewhere)?;
+        GraphStore::upsert_edges_in_tx(&tx, &new_edges)?;
+        // A ticket known only from comments goes away with its last comment
+        tx.execute(
+            r#"
+            DELETE FROM nodes
+            WHERE kind = 'ticket' AND qualified_name LIKE ?1 || '%'
+              AND id NOT IN (SELECT dst_id FROM edges)
+            "#,
+            [INLINE_TICKET],
+        )?;
         tx.commit()?;
-    }
-
-    if !new_nodes.is_empty() {
-        let nv: Vec<Node> = new_nodes.into_values().collect();
-        store.upsert_nodes(&nv)?;
-    }
-    if !new_edges.is_empty() {
-        store.upsert_edges(&new_edges)?;
     }
 
     let total_count: usize = store

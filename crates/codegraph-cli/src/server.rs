@@ -1,8 +1,12 @@
 use crate::embedded_ui::{embedded_ui_asset, has_embedded_ui};
+use crate::http::{listen, warn_if_public, AccessRules, Reply};
 use crate::pipeline::run_adaptive_enrichment;
 use crate::pr_walkthrough::{git_ref_diff_health, list_git_refs};
-use crate::workspace::{compute_repo_id, default_codegraph_home, list_registered_repos};
-use anyhow::{anyhow, Result};
+use crate::workspace::{
+    build_repo_identity, compute_repo_id, default_codegraph_home, list_registered_repos,
+    RepoRegistryEntry, RepoRoot, StorageMode,
+};
+use anyhow::{anyhow, bail, Context, Result};
 use codegraph_graph::{
     append_product_link, apply_product_manifest, arch_map, architecture_health,
     collect_product_context_for_node, compute_design_drift, context_pack, data_erd_map, ego_graph,
@@ -11,19 +15,19 @@ use codegraph_graph::{
     resolve_annotation_target, review_knowledge_item, sequence_trace, ticket_context, trace_flow,
     trace_ux, ContextIntent,
 };
-use codegraph_parser::sync_dirty_files;
+use codegraph_parser::{is_path_inside, read_source, sync_dirty_files};
 use codegraph_store::{unix_now, Annotation, GraphStore, NodeKind};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-type GraphCache = Arc<Mutex<HashMap<(String, u64), Vec<u8>>>>;
+/// `/api/graph` answers by repo_id, revision and last change of the database
+type GraphCache = Arc<Mutex<HashMap<(String, u64, Option<String>), Vec<u8>>>>;
 
 pub struct ServerConfig {
     pub repo_root: PathBuf,
@@ -50,17 +54,22 @@ impl ServerHandle {
 }
 
 /// Starts the local HTTP + SSE server and blocks until shutdown (for CLI `codegraph serve`).
-pub fn run_http_server(config: ServerConfig, host: &str, port: u16) -> Result<()> {
-    let bind_addr = format!("{host}:{port}");
-    let listener = TcpListener::bind(&bind_addr)?;
+pub fn run_http_server(
+    config: ServerConfig,
+    host: &str,
+    port: u16,
+    rules: AccessRules,
+) -> Result<()> {
+    let listener = listen(host, port)?;
     let addr = listener.local_addr()?;
+    warn_if_public(addr);
     eprintln!(
         "codegraph Explorer server listening on http://{addr} (repo: {})",
         config.repo_root.display()
     );
     let shutdown = Arc::new(AtomicBool::new(false));
     let revision = Arc::new(AtomicU64::new(1));
-    serve_loop(listener, Arc::new(config), shutdown, revision)
+    serve_loop(listener, Arc::new(config), rules, shutdown, revision)
 }
 
 /// Spawns an ephemeral server on `127.0.0.1:0` in a background thread for tests.
@@ -74,7 +83,7 @@ pub fn spawn_ephemeral_server(config: ServerConfig) -> Result<ServerHandle> {
     let sd = Arc::clone(&shutdown);
     let rev = Arc::clone(&revision);
     thread::spawn(move || {
-        let _ = serve_loop(listener, cfg, sd, rev);
+        let _ = serve_loop(listener, cfg, AccessRules::default(), sd, rev);
     });
 
     Ok(ServerHandle {
@@ -87,11 +96,12 @@ pub fn spawn_ephemeral_server(config: ServerConfig) -> Result<ServerHandle> {
 fn serve_loop(
     listener: TcpListener,
     cfg: Arc<ServerConfig>,
+    rules: AccessRules,
     shutdown: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
 ) -> Result<()> {
+    let rules = Arc::new(rules);
     let graph_cache: GraphCache = Arc::new(Mutex::new(HashMap::new()));
-    // Background dirty-file watcher pushing SSE revisions automatically
     {
         let cfg_w = Arc::clone(&cfg);
         let sd_w = Arc::clone(&shutdown);
@@ -99,23 +109,21 @@ fn serve_loop(
         let cache_w = Arc::clone(&graph_cache);
         thread::spawn(move || {
             let interval = Duration::from_millis(cfg_w.watch_interval_ms.max(250));
+            let mut seen = None;
             while !sd_w.load(Ordering::SeqCst) {
                 thread::sleep(interval);
                 if sd_w.load(Ordering::SeqCst) {
                     break;
                 }
-                if let Ok(mut store) = GraphStore::open(&cfg_w.db_path) {
-                    if let Ok(rep) = sync_dirty_files(&cfg_w.repo_root, &mut store) {
-                        if rep.files_indexed > 0 || rep.files_deleted > 0 {
-                            if let Err(e) = run_adaptive_enrichment(&cfg_w.repo_root, &mut store, None) {
-                                eprintln!("[codegraph-server] warning: background enrichment failed: {e}");
-                            }
-                            if let Ok(mut guard) = cache_w.lock() {
-                                guard.clear();
-                            }
-                            rev_w.fetch_add(1, Ordering::SeqCst);
-                        }
+                // Also notices what the CLI and agents indexed in the meantime
+                let Ok(change) = refresh(&cfg_w) else {
+                    continue;
+                };
+                if seen.replace(change.clone()).is_some_and(|before| before != change) {
+                    if let Ok(mut guard) = cache_w.lock() {
+                        guard.clear();
                     }
+                    rev_w.fetch_add(1, Ordering::SeqCst);
                 }
             }
         });
@@ -136,192 +144,149 @@ fn serve_loop(
         let sd_c = Arc::clone(&shutdown);
         let rev_c = Arc::clone(&revision);
         let cache_c = Arc::clone(&graph_cache);
+        let rules_c = Arc::clone(&rules);
         thread::spawn(move || {
-            let _ = handle_connection(stream, &cfg_c, &sd_c, &rev_c, &cache_c);
+            let _ = handle_connection(stream, &rules_c, &cfg_c, &sd_c, &rev_c, &cache_c);
         });
     }
     Ok(())
 }
 
-fn resolve_active_repo(params: &HashMap<String, String>, cfg: &ServerConfig) -> (PathBuf, PathBuf, String) {
-    if let Some(req_repo) = params.get("repo").map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        let home = default_codegraph_home();
-        let registered = list_registered_repos(&home);
-        if let Some(entry) = registered.into_iter().find(|r| r.repo_id == req_repo) {
-            let root = PathBuf::from(&entry.repo_root);
-            let db = PathBuf::from(&entry.db_path);
-            if root.is_dir() && db.is_file() {
-                return (root, db, entry.repo_id);
-            }
+/// Indexes what changed on disk. Returns the last change of the database, whoever made it.
+fn refresh(cfg: &ServerConfig) -> Result<Option<String>> {
+    if !cfg.repo_root.is_dir() {
+        bail!("{} no longer exists", cfg.repo_root.display());
+    }
+    let mut store = GraphStore::open(&cfg.db_path)?;
+    if sync_dirty_files(&cfg.repo_root, &mut store)?.needs_enrichment {
+        if let Err(e) = run_adaptive_enrichment(&cfg.repo_root, &mut store, None) {
+            eprintln!("[codegraph-server] warning: background enrichment failed: {e}");
         }
     }
-    let canon = cfg
-        .repo_root
-        .canonicalize()
-        .unwrap_or_else(|_| cfg.repo_root.clone());
-    let id = compute_repo_id(&canon);
-    (canon, cfg.db_path.clone(), id)
+    store.last_change()
+}
+
+struct ActiveRepo {
+    id: String,
+    root: PathBuf,
+    db_path: PathBuf,
+}
+
+impl ActiveRepo {
+    /// The indexed project that `?repo=<repo_id>` names, or the one that the server was started for.
+    fn from_query(params: &HashMap<String, String>, cfg: &ServerConfig) -> Result<Self> {
+        let served = cfg
+            .repo_root
+            .canonicalize()
+            .with_context(|| format!("{} no longer exists", cfg.repo_root.display()))?;
+        let served_id = compute_repo_id(&served);
+        let wanted = params.get("repo").map_or("", |id| id.trim());
+        if wanted.is_empty() || wanted == served_id {
+            return Ok(Self { id: served_id, root: served, db_path: cfg.db_path.clone() });
+        }
+        let home = default_codegraph_home();
+        let entry = list_registered_repos(&home)
+            .into_iter()
+            .find(|r| r.repo_id == wanted)
+            .ok_or_else(|| anyhow!("`{wanted}` is not an indexed project"))?;
+        Self::from_registry(&entry, &home)
+    }
+
+    fn from_registry(entry: &RepoRegistryEntry, codegraph_home: &Path) -> Result<Self> {
+        let root = RepoRoot::locate(Path::new(&entry.repo_root))?;
+        let mode = StorageMode::from_env_or_flag(entry.storage_mode == StorageMode::Central.as_str());
+        let identity = build_repo_identity(&root, None, mode, codegraph_home);
+        // Older versions registered subfolders of a repo as projects of their own
+        let is_same = root.as_path() == Path::new(&entry.repo_root);
+        let db_path = if is_same { PathBuf::from(&entry.db_path) } else { identity.db_path };
+        if !db_path.is_file() {
+            bail!("{} is not indexed any more", identity.repo_root.display());
+        }
+        Ok(Self { id: identity.repo_id, root: identity.repo_root, db_path })
+    }
 }
 
 fn handle_connection(
-    mut stream: TcpStream,
+    stream: TcpStream,
+    rules: &AccessRules,
     cfg: &ServerConfig,
     shutdown: &Arc<AtomicBool>,
     revision: &Arc<AtomicU64>,
     graph_cache: &GraphCache,
 ) -> Result<()> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let Some((req, mut reply)) = Reply::accept(stream, rules)? else {
+        return Ok(());
+    };
+    let (method, path) = (req.method.as_str(), req.path.as_str());
+    let params = parse_query(&req.query);
 
-    // Scope BufReader over `&mut stream` to avoid `try_clone()` OS socket duplication
-    // races on Windows (Winsock2 WSAECONNRESET / error 10054).
-    let (method, target, body_bytes) = {
-        let mut reader = BufReader::new(&mut stream);
-        let mut req_line = String::new();
-        if reader.read_line(&mut req_line)? == 0 {
-            return Ok(());
-        }
-        let parts: Vec<&str> = req_line.split_whitespace().collect();
-        if parts.len() < 2 {
-            drop(reader);
-            let res = write_json(&mut stream, 400, &json!({ "error": "malformed request" }));
-            finish_http_connection(stream);
-            return res;
-        }
-        let method = parts[0].to_string();
-        let target = parts[1].to_string();
+    if method == "GET" && path == "/api/events" {
+        return handle_sse(reply, shutdown, revision);
+    }
 
-        // Read headers
-        let mut content_len: usize = 0;
-        loop {
-            let mut hline = String::new();
-            if reader.read_line(&mut hline)? == 0 {
-                break;
-            }
-            let trimmed = hline.trim();
-            if trimmed.is_empty() {
-                break;
-            }
-            if let Some((k, v)) = trimmed.split_once(':') {
-                if k.eq_ignore_ascii_case("content-length") {
-                    content_len = v.trim().parse::<usize>().unwrap_or(0);
-                }
-            }
-        }
-
-        // Read optional body (capped at 1 MiB)
-        let mut body_bytes = vec![0u8; content_len.min(1_048_576)];
-        if !body_bytes.is_empty() {
-            reader.read_exact(&mut body_bytes)?;
-        }
-        (method, target, body_bytes)
+    if !path.starts_with("/api/") {
+        return serve_static(&mut reply, path, cfg.ui_dist_dir.as_deref());
+    }
+    let repo = match ActiveRepo::from_query(&params, cfg) {
+        Ok(repo) => repo,
+        Err(e) => return reply.send_json(404, &json!({ "error": e.to_string() })),
     };
 
-    if method == "OPTIONS" {
-        let res = write_raw(&mut stream, 204, "text/plain", b"");
-        finish_http_connection(stream);
-        return res;
-    }
-
-    let (path, query_str) = target.split_once('?').unwrap_or((target.as_str(), ""));
-    let params = parse_query(query_str);
-
-    // Server-Sent Events endpoint
-    if method == "GET" && path == "/api/events" {
-        return handle_sse(stream, shutdown, revision);
-    }
-
-    let res = if method == "GET" && path == "/api/graph" {
-        // Fast cached byte path for GET /api/graph (keyed by repo_id + revision)
-        let (_, db_path, repo_id) = resolve_active_repo(&params, cfg);
-        let rev = revision.load(Ordering::SeqCst);
-        let cache_key = (repo_id, rev);
-        let cached_bytes = graph_cache
-            .lock()
-            .ok()
-            .and_then(|guard| guard.get(&cache_key).cloned());
-        if let Some(cached) = cached_bytes {
-            write_raw(&mut stream, 200, "application/json; charset=utf-8", &cached)
-        } else {
-            let result = (|| -> Result<Vec<u8>> {
-                let store = GraphStore::open(&db_path)?;
-                let fg = full_graph(&store)?;
-                Ok(serde_json::to_vec(&fg)?)
-            })();
-            match result {
-                Ok(bytes) => {
-                    if let Ok(mut guard) = graph_cache.lock() {
-                        if guard.len() >= 8 {
-                            guard.clear();
-                        }
-                        guard.insert(cache_key, bytes.clone());
-                    }
-                    write_raw(&mut stream, 200, "application/json; charset=utf-8", &bytes)
-                }
-                Err(e) => write_json(&mut stream, 400, &json!({ "error": e.to_string() })),
-            }
+    if method == "GET" && path == "/api/graph" {
+        match graph_bytes(&repo, revision.load(Ordering::SeqCst), graph_cache) {
+            Ok(bytes) => reply.send(200, "application/json; charset=utf-8", &[], &bytes),
+            Err(e) => reply.send_json(400, &json!({ "error": e.to_string() })),
         }
     } else if method == "GET" && path == "/api/export/html" {
-        // Offline single-file HTML export download endpoint
-        let (repo_root, db_path, _) = resolve_active_repo(&params, cfg);
-        let title = repo_root
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("codegraph");
-        match GraphStore::open(&db_path).and_then(|s| render_offline_html(&s, title)) {
+        let title = repo.root.file_name().and_then(|s| s.to_str()).unwrap_or("codegraph");
+        match GraphStore::open(&repo.db_path).and_then(|s| render_offline_html(&s, title)) {
             Ok(html) => {
-                let filename = format!("{title}-codegraph.html");
-                let header = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Disposition: attachment; filename=\"{filename}\"\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-                    html.len()
-                );
-                let mut payload = Vec::with_capacity(header.len() + html.len());
-                payload.extend_from_slice(header.as_bytes());
-                payload.extend_from_slice(html.as_bytes());
-                stream.write_all(&payload)?;
-                stream.flush()?;
-                Ok(())
+                // Folder names can hold quotes and line breaks
+                let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
+                let name = title.replace(|c| !is_plain(c), "_");
+                let disposition = format!("attachment; filename=\"{name}-codegraph.html\"");
+                reply.send(
+                    200,
+                    "text/html; charset=utf-8",
+                    &[("Content-Disposition", &disposition)],
+                    html.as_bytes(),
+                )
             }
-            Err(e) => write_json(&mut stream, 400, &json!({ "error": e.to_string() })),
-        }
-    } else if path.starts_with("/api/") {
-        match dispatch_api(&method, path, &params, &body_bytes, cfg, revision, graph_cache) {
-            Ok((status, val)) => write_json(&mut stream, status, &val),
-            Err(e) => write_json(&mut stream, 400, &json!({ "error": e.to_string() })),
+            Err(e) => reply.send_json(400, &json!({ "error": e.to_string() })),
         }
     } else {
-        serve_static(&mut stream, path, cfg.ui_dist_dir.as_deref())
-    };
-
-    finish_http_connection(stream);
-    res
-}
-
-/// Performs an RFC 9112 / Winsock2 graceful TCP half-close so Windows clients
-/// never receive a spurious `WSAECONNRESET` (error 10054) while draining responses.
-fn finish_http_connection(mut stream: TcpStream) {
-    let _ = stream.shutdown(Shutdown::Write);
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
-    let mut drain = [0u8; 64];
-    while let Ok(n) = stream.read(&mut drain) {
-        if n == 0 {
-            break;
+        match dispatch_api(method, path, &params, &req.body, repo, revision, graph_cache) {
+            Ok((status, val)) => reply.send_json(status, &val),
+            Err(e) => reply.send_json(400, &json!({ "error": e.to_string() })),
         }
     }
+}
+
+/// Serialized once per change, because the whole graph can be megabytes.
+fn graph_bytes(repo: &ActiveRepo, revision: u64, cache: &GraphCache) -> Result<Vec<u8>> {
+    let store = GraphStore::open(&repo.db_path)?;
+    let key = (repo.id.clone(), revision, store.last_change()?);
+    if let Some(bytes) = cache.lock().ok().and_then(|guard| guard.get(&key).cloned()) {
+        return Ok(bytes);
+    }
+    let bytes = serde_json::to_vec(&full_graph(&store)?)?;
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 8 {
+            guard.clear();
+        }
+        guard.insert(key, bytes.clone());
+    }
+    Ok(bytes)
 }
 
 fn handle_sse(
-    mut stream: TcpStream,
+    mut reply: Reply,
     shutdown: &Arc<AtomicBool>,
     revision: &Arc<AtomicU64>,
 ) -> Result<()> {
-    let header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n";
-    stream.write_all(header.as_bytes())?;
+    reply.start_events()?;
     let mut last_rev = revision.load(Ordering::SeqCst);
-    let init_evt = format!(
-        "event: connected\ndata: {{\"revision\":{last_rev}}}\n\n"
-    );
-    stream.write_all(init_evt.as_bytes())?;
-    stream.flush()?;
+    reply.push(&format!("event: connected\ndata: {{\"revision\":{last_rev}}}\n\n"))?;
 
     let mut ticks = 0u32;
     while !shutdown.load(Ordering::SeqCst) {
@@ -329,20 +294,14 @@ fn handle_sse(
         let cur = revision.load(Ordering::SeqCst);
         if cur != last_rev {
             last_rev = cur;
-            let msg = format!("event: reindex\ndata: {{\"revision\":{cur}}}\n\n");
-            if stream.write_all(msg.as_bytes()).is_err() || stream.flush().is_err() {
-                break;
-            }
-        } else {
-            ticks += 1;
-            if ticks.is_multiple_of(100)
-                && (stream.write_all(b": keepalive\n\n").is_err() || stream.flush().is_err())
-            {
-                break;
-            }
+            reply.push(&format!("event: reindex\ndata: {{\"revision\":{cur}}}\n\n"))?;
+            continue;
+        }
+        ticks += 1;
+        if ticks.is_multiple_of(100) {
+            reply.push(": keepalive\n\n")?;
         }
     }
-    let _ = stream.shutdown(Shutdown::Write);
     Ok(())
 }
 
@@ -351,12 +310,12 @@ fn dispatch_api(
     path: &str,
     params: &HashMap<String, String>,
     body: &[u8],
-    cfg: &ServerConfig,
+    repo: ActiveRepo,
     revision: &Arc<AtomicU64>,
     graph_cache: &GraphCache,
 ) -> Result<(u16, Value)> {
-    let (active_root, active_db, active_repo_id) = resolve_active_repo(params, cfg);
-    let mut store = GraphStore::open(&active_db)?;
+    let ActiveRepo { id: active_repo_id, root: active_root, db_path } = repo;
+    let mut store = GraphStore::open(&db_path)?;
     match (method, path) {
         ("GET", "/api/stats") => {
             let stats = store.stats()?;
@@ -375,12 +334,14 @@ fn dispatch_api(
         }
         ("GET", "/api/repos") => {
             let home = default_codegraph_home();
+            let mut repos = list_registered_repos(&home);
+            repos.retain(|entry| ActiveRepo::from_registry(entry, &home).is_ok());
             Ok((
                 200,
                 json!({
                     "active_repo_id": active_repo_id,
                     "active_repo_root": active_root.to_string_lossy(),
-                    "repos": list_registered_repos(&home)
+                    "repos": repos
                 }),
             ))
         }
@@ -640,7 +601,7 @@ fn dispatch_api(
             let end = params
                 .get("end")
                 .and_then(|s| s.parse::<usize>().ok())
-                .unwrap_or(start + 120);
+                .unwrap_or(start.saturating_add(120));
             let snippet = read_safe_source_slice(&active_root, rel, start, end)?;
             Ok((200, snippet))
         }
@@ -714,7 +675,7 @@ fn read_safe_source_slice(
     start_line: usize,
     end_line: usize,
 ) -> Result<Value> {
-    if rel_path.contains("..") || rel_path.starts_with('/') {
+    if !is_path_inside(rel_path) {
         anyhow::bail!("invalid relative path: `{rel_path}`");
     }
     let canon_root = repo_root.canonicalize()?;
@@ -722,7 +683,7 @@ fn read_safe_source_slice(
     if !target.starts_with(&canon_root) {
         anyhow::bail!("path escapes repository root");
     }
-    let content = std::fs::read_to_string(&target)?;
+    let content = read_source(&target).ok_or_else(|| anyhow!("`{rel_path}` is not a text file"))?;
     let all_lines: Vec<&str> = content.lines().collect();
     let total = all_lines.len();
     let s = start_line.clamp(1, total.max(1));
@@ -757,17 +718,17 @@ fn mime_for_ext(ext: &str) -> &'static str {
     }
 }
 
-fn serve_static(stream: &mut TcpStream, req_path: &str, ui_dist: Option<&Path>) -> Result<()> {
+fn serve_static(reply: &mut Reply, req_path: &str, ui_dist: Option<&Path>) -> Result<()> {
     let clean = req_path.trim_start_matches('/');
     let rel = if clean.is_empty() { "index.html" } else { clean };
-    if rel.contains("..") {
-        return write_json(stream, 403, &json!({ "error": "forbidden" }));
+    if rel.contains("..") || !is_path_inside(rel) {
+        return reply.send_json(403, &json!({ "error": "forbidden" }));
     }
     let is_hashed_asset = rel.starts_with("assets/");
-    let cache = if is_hashed_asset {
-        Some("public, max-age=31536000, immutable")
+    let cache: &[(&str, &str)] = if is_hashed_asset {
+        &[("Cache-Control", "public, max-age=31536000, immutable")]
     } else {
-        None
+        &[]
     };
 
     if let Some(dist) = ui_dist {
@@ -775,83 +736,41 @@ fn serve_static(stream: &mut TcpStream, req_path: &str, ui_dist: Option<&Path>) 
         let file_path = if candidate.is_file() {
             candidate
         } else if is_hashed_asset {
-            return write_json(stream, 404, &json!({ "error": "asset not found" }));
+            return reply.send_json(404, &json!({ "error": "asset not found" }));
         } else {
             dist.join("index.html")
         };
         if !file_path.is_file() {
-            return write_json(stream, 404, &json!({ "error": "UI index.html not found" }));
+            return reply.send_json(404, &json!({ "error": "UI index.html not found" }));
         }
         let bytes = std::fs::read(&file_path)?;
         let ext = file_path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        return write_raw_with_cache(stream, 200, mime_for_ext(ext), cache, &bytes);
+        return reply.send(200, mime_for_ext(ext), cache, &bytes);
     }
 
     if has_embedded_ui() {
         let (target_rel, bytes) = if let Some(b) = embedded_ui_asset(rel) {
             (rel, b)
         } else if is_hashed_asset {
-            return write_json(stream, 404, &json!({ "error": "asset not found" }));
+            return reply.send_json(404, &json!({ "error": "asset not found" }));
         } else if let Some(b) = embedded_ui_asset("index.html") {
             ("index.html", b)
         } else {
-            return write_json(stream, 404, &json!({ "error": "UI index.html not found" }));
+            return reply.send_json(404, &json!({ "error": "UI index.html not found" }));
         };
         let ext = Path::new(target_rel)
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("");
-        return write_raw_with_cache(stream, 200, mime_for_ext(ext), cache, bytes);
+        return reply.send(200, mime_for_ext(ext), cache, bytes);
     }
 
-    write_json(
-        stream,
-        200,
+    reply.send_json(200,
         &json!({
             "service": "codegraph-explorer-api",
             "message": "UI bundle not provided; run Vite dev server or pass --ui-dist packages/explorer-ui/dist"
         }),
     )
-}
-
-fn write_json(stream: &mut TcpStream, status: u16, val: &Value) -> Result<()> {
-    let bytes = serde_json::to_vec(val)?;
-    write_raw(stream, status, "application/json; charset=utf-8", &bytes)
-}
-
-fn write_raw(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) -> Result<()> {
-    write_raw_with_cache(stream, status, content_type, None, body)
-}
-
-fn write_raw_with_cache(
-    stream: &mut TcpStream,
-    status: u16,
-    content_type: &str,
-    cache_control: Option<&str>,
-    body: &[u8],
-) -> Result<()> {
-    let reason = match status {
-        200 => "OK",
-        201 => "Created",
-        204 => "No Content",
-        400 => "Bad Request",
-        403 => "Forbidden",
-        404 => "Not Found",
-        _ => "Error",
-    };
-    let cache_line = cache_control
-        .map(|cc| format!("Cache-Control: {cc}\r\n"))
-        .unwrap_or_default();
-    let header = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\n{cache_line}Content-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    let mut payload = Vec::with_capacity(header.len() + body.len());
-    payload.extend_from_slice(header.as_bytes());
-    payload.extend_from_slice(body);
-    stream.write_all(&payload)?;
-    stream.flush()?;
-    Ok(())
 }
 
 fn parse_query(q: &str) -> HashMap<String, String> {

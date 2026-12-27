@@ -1,5 +1,7 @@
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
+use codegraph_cli::harness_config::LaunchCommand;
+use codegraph_cli::http::AccessRules;
 use codegraph_cli::mcp::{run_http_mcp_server, run_stdio_mcp_server, McpSession};
 use codegraph_cli::pipeline::run_adaptive_enrichment;
 use codegraph_cli::pr_walkthrough::generate_pr_walkthrough;
@@ -7,8 +9,8 @@ use codegraph_cli::security::{is_repo_trusted, trust_repo, untrust_repo};
 use codegraph_cli::server::{run_http_server, ServerConfig};
 use codegraph_cli::setup::{run_doctor, run_setup, HarnessTarget, InstallScope};
 use codegraph_cli::workspace::{
-    build_repo_identity, default_codegraph_home, ensure_git_info_exclude, ensure_repo_bootstrapped,
-    find_repo_root, list_registered_repos, prune_missing_repos, register_repo, StorageMode,
+    build_repo_identity, default_codegraph_home, ensure_git_info_exclude, find_repo_root,
+    list_registered_repos, open_repo, prune_missing_repos, register_repo, RepoRoot, StorageMode,
 };
 use codegraph_graph::{
     arch_map, compute_design_drift, context_pack, data_erd_map, evaluate_policy,
@@ -21,18 +23,20 @@ use codegraph_graph::{
 use codegraph_parser::{index_repository, sync_dirty_files};
 use codegraph_store::{unix_now, Annotation, GraphStore, NodeKind};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(
     name = "codegraph",
     version,
-    about = "Local-first adaptive SQLite + WAL + FTS5 Product-to-Code Knowledge Graph"
+    about = "The free, agnostic and local knowledge graph for you and your agents"
 )]
 struct Cli {
-    /// Path to target repository root (defaults to nearest .git/.codegraph root from cwd)
-    #[arg(long, global = true, default_value = ".")]
-    repo: PathBuf,
+    /// Project to work on: a path, repo_id or unique project name (default: the project around the
+    /// current folder)
+    #[arg(long, global = true)]
+    repo: Option<PathBuf>,
 
     /// Optional custom path to SQLite DB (defaults to <repo>/.codegraph/graph.db or central store)
     #[arg(long, global = true)]
@@ -48,6 +52,12 @@ struct Cli {
 
     #[command(subcommand)]
     command: Commands,
+}
+
+#[derive(Subcommand)]
+enum HookEvent {
+    /// Bring the index of the opened projects up to date
+    SessionStart,
 }
 
 #[derive(Subcommand)]
@@ -224,6 +234,9 @@ enum Commands {
         host: String,
         #[arg(long, default_value_t = 7421)]
         port: u16,
+        /// Also accept HTTP requests for this host name, and from web pages on it (repeatable)
+        #[arg(long)]
+        allow_host: Vec<String>,
         /// Disable write operations (e.g. annotate) for locked-down or review-only agents
         #[arg(long)]
         read_only: bool,
@@ -234,6 +247,9 @@ enum Commands {
         host: String,
         #[arg(long, default_value_t = 7421)]
         port: u16,
+        /// Also accept requests for this host name, and from web pages on it (repeatable)
+        #[arg(long)]
+        allow_host: Vec<String>,
         #[arg(long)]
         read_only: bool,
     },
@@ -246,18 +262,31 @@ enum Commands {
         /// Optional external UI dist directory override (for frontend development)
         #[arg(long)]
         ui_dist: Option<PathBuf>,
+        /// Also accept requests for this host name, and from web pages on it (repeatable)
+        #[arg(long)]
+        allow_host: Vec<String>,
     },
-    /// Configure CodeGraph MCP & skills for Claude Code, Antigravity, Codex, OpenCode, Cursor, or OSS harnesses
+    /// Configure CodeGraph MCP & skills for Claude Code, Antigravity, Codex, OpenCode, Cursor, VS Code / Copilot, or OSS harnesses
     Setup {
         #[arg(long, default_value = "auto")]
         harness: String,
         #[arg(long, default_value = "global")]
         scope: String,
-        /// Binary path or command name to write into harness configs (default: codegraph)
-        #[arg(long, default_value = "codegraph")]
-        binary: String,
+        /// Binary path or command name to write into harness configs (default: `codegraph` when it is
+        /// on PATH, otherwise the path of this executable, or `npx` with `--scope project`)
+        #[arg(long)]
+        binary: Option<String>,
+        /// Make harnesses start CodeGraph through `npx -y @y-wenbin/codegraph` (needs Node.js, no install)
+        #[arg(long, conflicts_with = "binary")]
+        npx: bool,
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Entry points for harness hooks
+    #[command(hide = true)]
+    Hook {
+        #[command(subcommand)]
+        event: HookEvent,
     },
     /// Diagnose CodeGraph installation, SQLite WAL/FTS5 health, embedded UI, and detected harnesses
     Doctor,
@@ -281,8 +310,44 @@ fn print_json<T: Serialize>(val: &T, compact: bool) -> Result<()> {
 /// retain UI surfaces, routes, tables, prototypes, and tickets without `codegraph index`.
 fn sync_and_enrich_if_dirty(repo_root: &std::path::Path, store: &mut GraphStore) -> Result<()> {
     let sync = sync_dirty_files(repo_root, store)?;
-    if sync.files_indexed > 0 || sync.files_deleted > 0 {
+    if sync.needs_enrichment {
         run_adaptive_enrichment(repo_root, store, None)?;
+    }
+    Ok(())
+}
+
+/// Projects a harness session has open, from the JSON it sends to hooks. Folders that are not projects
+/// are left out, so a session started in `~/Downloads` is never indexed.
+fn hook_repos(input: impl std::io::Read + std::io::IsTerminal) -> Vec<RepoRoot> {
+    let mut raw = String::new();
+    if !input.is_terminal() {
+        let _ = input.take(1 << 20).read_to_string(&mut raw);
+    }
+    let event: serde_json::Value = serde_json::from_str(&raw).unwrap_or_default();
+    let listed = event["workspacePaths"].as_array().into_iter().flatten();
+    let mut folders: Vec<PathBuf> =
+        listed.chain([&event["cwd"]]).filter_map(|v| v.as_str()).map(PathBuf::from).collect();
+    if folders.is_empty() {
+        folders.extend(std::env::current_dir());
+    }
+    let mut repos: Vec<RepoRoot> = folders
+        .iter()
+        .filter_map(|f| RepoRoot::locate(f).ok())
+        .filter(|r| {
+            let root = r.as_path();
+            root.join(".git").exists() || root.join(".codegraph").is_dir()
+        })
+        .collect();
+    repos.sort_by(|a, b| a.as_path().cmp(b.as_path()));
+    repos.dedup();
+    repos
+}
+
+fn refresh_repo(repo: &RepoRoot, storage_mode: StorageMode, codegraph_home: &Path) -> Result<()> {
+    let identity = build_repo_identity(repo, None, storage_mode, codegraph_home);
+    let (mut store, is_new) = open_repo(&identity, codegraph_home)?;
+    if !is_new {
+        sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
     }
     Ok(())
 }
@@ -292,35 +357,67 @@ fn main() -> Result<()> {
     let codegraph_home = default_codegraph_home();
     let storage_mode = StorageMode::from_env_or_flag(cli.central_store);
 
-    let repo_raw = if cli.repo == std::path::Path::new(".") {
-        if let Ok(env_repo) = std::env::var("CODEGRAPH_REPO") {
-            if !env_repo.trim().is_empty() {
-                PathBuf::from(env_repo)
-            } else {
-                find_repo_root(&cli.repo)
-            }
-        } else {
-            find_repo_root(&cli.repo)
-        }
-    } else {
-        cli.repo.canonicalize().unwrap_or(cli.repo)
+    let repo_arg = cli.repo.or_else(|| std::env::var_os("CODEGRAPH_REPO").filter(|v| !v.is_empty()).map(PathBuf::from));
+    let find_repo = || match &repo_arg {
+        Some(repo) => RepoRoot::from_cli(repo, &codegraph_home),
+        None => RepoRoot::locate(Path::new(".")),
+    };
+    // For commands that also work outside a project, such as `setup` in `~`
+    let folder = || match &repo_arg {
+        Some(_) => find_repo().map(|r| r.as_path().to_path_buf()),
+        None => Ok(find_repo_root(Path::new("."))),
     };
 
-    // Commands that do NOT need to open a repo GraphStore upfront
+    // The roots that a client sends replace the default, so a wrong one must not stop the server.
+    // `McpSession` checks it again when a tool needs it.
+    let mcp_default = || {
+        folder().unwrap_or_else(|e| {
+            eprintln!("[codegraph] warning: {e:#}");
+            repo_arg.clone().unwrap_or_else(|| PathBuf::from("."))
+        })
+    };
+
+    // Commands that don't open a project
     match cli.command {
         Commands::Setup {
             harness,
             scope,
             binary,
+            npx,
             dry_run,
         } => {
             let h = HarnessTarget::parse(&harness)?;
             let sc = InstallScope::parse(&scope)?;
-            let rep = run_setup(h, sc, &repo_raw, None, &binary, dry_run)?;
-            return print_json(&rep, cli.compact);
+            let launch = LaunchCommand::resolve(
+                binary.as_deref(),
+                npx,
+                sc,
+                std::env::var_os("PATH").as_deref(),
+                std::env::current_exe().ok(),
+            );
+            let rep = run_setup(h, sc, &folder()?, None, launch, dry_run)?;
+            print_json(&rep, cli.compact)?;
+            let unfinished = rep.unfinished();
+            for a in &unfinished {
+                eprintln!("[codegraph] {} {}: {}", a.harness, a.path, a.note);
+            }
+            if !unfinished.is_empty() {
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        Commands::Hook { event: HookEvent::SessionStart } => {
+            for repo in hook_repos(std::io::stdin()) {
+                if let Err(e) = refresh_repo(&repo, storage_mode, &codegraph_home) {
+                    eprintln!("[codegraph] {}: {e:#}", repo.as_path().display());
+                }
+            }
+            // An empty JSON object is a valid "nothing to add" answer in every harness
+            println!("{{}}");
+            return Ok(());
         }
         Commands::Doctor => {
-            let rep = run_doctor(&repo_raw, None, &codegraph_home)?;
+            let rep = run_doctor(&folder()?, None, &codegraph_home)?;
             return print_json(&rep, cli.compact);
         }
         Commands::Repos { action } => match action {
@@ -343,23 +440,25 @@ fn main() -> Result<()> {
                 );
             }
             ReposAction::Trust => {
-                let id = trust_repo(&repo_raw, &codegraph_home)?;
+                let repo = find_repo()?;
+                let id = trust_repo(repo.as_path(), &codegraph_home)?;
                 return print_json(
                     &serde_json::json!({
                         "trusted": true,
                         "repo_id": id,
-                        "repo_root": repo_raw.to_string_lossy()
+                        "repo_root": repo.as_path().to_string_lossy()
                     }),
                     cli.compact,
                 );
             }
             ReposAction::Untrust => {
-                let removed = untrust_repo(&repo_raw, &codegraph_home)?;
+                let repo = find_repo()?;
+                let removed = untrust_repo(repo.as_path(), &codegraph_home)?;
                 return print_json(
                     &serde_json::json!({
                         "trusted": false,
                         "removed": removed,
-                        "repo_root": repo_raw.to_string_lossy()
+                        "repo_root": repo.as_path().to_string_lossy()
                     }),
                     cli.compact,
                 );
@@ -369,43 +468,51 @@ fn main() -> Result<()> {
             transport,
             host,
             port,
+            allow_host,
             read_only,
         } => {
             let mut session = McpSession::new(
-                repo_raw,
+                mcp_default(),
                 read_only,
                 storage_mode,
                 codegraph_home,
                 cli.db,
             );
             if transport.eq_ignore_ascii_case("http") {
-                return run_http_mcp_server(session, &host, port);
+                return run_http_mcp_server(session, &host, port, AccessRules { allowed_hosts: allow_host });
             }
             return run_stdio_mcp_server(&mut session);
         }
         Commands::Daemon {
             host,
             port,
+            allow_host,
             read_only,
         } => {
             let session = McpSession::new(
-                repo_raw,
+                mcp_default(),
                 read_only,
                 storage_mode,
                 codegraph_home,
                 cli.db,
             );
-            return run_http_mcp_server(session, &host, port);
+            return run_http_mcp_server(session, &host, port, AccessRules { allowed_hosts: allow_host });
         }
         other_cmd => {
             let identity =
-                build_repo_identity(&repo_raw, cli.db.as_deref(), storage_mode, &codegraph_home);
-            let mut store = GraphStore::open(&identity.db_path)?;
-
-            let ann_yaml = identity.repo_root.join(".codegraph/annotations.yaml");
-            if ann_yaml.exists() {
-                let _ = store.import_annotations_yaml(&ann_yaml);
-            }
+                build_repo_identity(&find_repo()?, cli.db.as_deref(), storage_mode, &codegraph_home);
+            // `index` and `enrich` report the indexing they do, and `stats` shows what is there
+            let mut store = match other_cmd {
+                Commands::Index { .. } | Commands::Enrich { .. } | Commands::Stats => {
+                    let store = GraphStore::open(&identity.db_path)?;
+                    let ann_yaml = identity.repo_root.join(".codegraph/annotations.yaml");
+                    if ann_yaml.exists() {
+                        let _ = store.import_annotations_yaml(&ann_yaml);
+                    }
+                    store
+                }
+                _ => open_repo(&identity, &codegraph_home)?.0,
+            };
 
             match other_cmd {
                 Commands::Index {
@@ -427,7 +534,7 @@ fn main() -> Result<()> {
                         store.save_snapshot(&snap, &idx.git_head)?;
                     }
                     let stats = store.stats()?;
-                    let _ = register_repo(&codegraph_home, &identity, &stats);
+                    register_repo(&codegraph_home, &identity, &stats);
                     print_json(
                         &serde_json::json!({
                             "repo_id": identity.repo_id,
@@ -446,25 +553,21 @@ fn main() -> Result<()> {
                     print_json(&enriched, cli.compact)?;
                 }
                 Commands::Capabilities => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let cap = probe_capabilities(&identity.repo_root, &store)?;
                     print_json(&cap, cli.compact)?;
                 }
                 Commands::Arch { level, scope } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = arch_map(&store, &level, scope.as_deref())?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::Product { scope } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = product_map(&store, scope.as_deref())?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::Locate { query, kind, limit } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let kf = kind.as_deref().map(NodeKind::parse);
                     let res = store.locate(&query, kf.as_ref(), limit)?;
@@ -475,32 +578,27 @@ fn main() -> Result<()> {
                     intent,
                     budget,
                 } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res =
                         context_pack(&store, &target, ContextIntent::parse(&intent), budget)?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::Impact { targets, depth } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = impact_analysis(&store, &targets, depth)?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::Trace { entry_point, depth } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = trace_flow(&store, &entry_point, depth)?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::TraceUx { query, depth } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = trace_ux(&store, &query, depth)?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::Ticket { query } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = ticket_context(&store, &query)?;
                     print_json(&res, cli.compact)?;
@@ -552,13 +650,11 @@ fn main() -> Result<()> {
                     print_json(&rep, cli.compact)?;
                 }
                 Commands::DesignDrift => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = compute_design_drift(&store)?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::FeatureCoverage => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = feature_coverage(&store)?;
                     print_json(&res, cli.compact)?;
@@ -576,13 +672,11 @@ fn main() -> Result<()> {
                     )?;
                 }
                 Commands::Diff { base_snapshot } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = graph_diff_with_health(&store, &base_snapshot)?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::PrWalkthrough { base, format, out } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let rep = generate_pr_walkthrough(&identity.repo_root, &store, &base)?;
                     if format.eq_ignore_ascii_case("md") || format.eq_ignore_ascii_case("markdown") {
@@ -600,7 +694,6 @@ fn main() -> Result<()> {
                     }
                 }
                 Commands::Check { policy } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let rep = evaluate_policy(&identity.repo_root, &store, policy.as_deref())?;
                     print_json(&rep, cli.compact)?;
@@ -609,19 +702,16 @@ fn main() -> Result<()> {
                     }
                 }
                 Commands::Overview { max_nodes, scope } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = full_graph_overview(&store, max_nodes, scope.as_deref())?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::Sequence { query, depth } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = sequence_trace(&store, &query, depth)?;
                     print_json(&res, cli.compact)?;
                 }
                 Commands::Erd => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let res = data_erd_map(&store)?;
                     print_json(&res, cli.compact)?;
@@ -632,7 +722,6 @@ fn main() -> Result<()> {
                     kind,
                     author,
                 } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let resolved_target = resolve_annotation_target(&store, &target_id);
                     let now = unix_now();
@@ -645,11 +734,12 @@ fn main() -> Result<()> {
                         updated_at: now,
                     };
                     store.upsert_annotation(&ann)?;
-                    store.export_annotations_yaml(&ann_yaml)?;
+                    store.export_annotations_yaml(
+                        &identity.repo_root.join(".codegraph/annotations.yaml"),
+                    )?;
                     print_json(&ann, cli.compact)?;
                 }
                 Commands::Report { out } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let md = generate_bounded_markdown_report(&store, &identity.repo_name)?;
                     if let Some(p) = out {
@@ -660,7 +750,6 @@ fn main() -> Result<()> {
                     }
                 }
                 Commands::Export { html, title } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     sync_and_enrich_if_dirty(&identity.repo_root, &mut store)?;
                     let doc_title = title.as_deref().unwrap_or(&identity.repo_name);
                     let rep = export_offline_html_to_path(&store, doc_title, &html)?;
@@ -682,8 +771,8 @@ fn main() -> Result<()> {
                     host,
                     port,
                     ui_dist,
+                    allow_host,
                 } => {
-                    let _ = ensure_repo_bootstrapped(&identity, &mut store, &codegraph_home)?;
                     drop(store);
                     run_http_server(
                         ServerConfig {
@@ -694,9 +783,11 @@ fn main() -> Result<()> {
                         },
                         &host,
                         port,
+                        AccessRules { allowed_hosts: allow_host },
                     )?;
                 }
                 Commands::Setup { .. }
+                | Commands::Hook { .. }
                 | Commands::Doctor
                 | Commands::Repos { .. }
                 | Commands::Mcp { .. }

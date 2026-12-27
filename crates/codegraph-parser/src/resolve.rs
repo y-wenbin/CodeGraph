@@ -1,6 +1,6 @@
 use crate::extract::{file_node_id, ParsedFile};
 use codegraph_store::{Edge, EdgeKind, FileRefRecord, Node, NodeKind, Provenance};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 /// Converts a parsed file's cross-file references (imports, heritage, calls) into compact
@@ -44,16 +44,6 @@ pub fn parsed_file_to_refs(pf: &ParsedFile) -> Vec<FileRefRecord> {
     out
 }
 
-/// Resolves cross-file imports, heritage (`EXTENDS`/`IMPLEMENTS`), calls, and `TESTS` edges
-/// without collapsing distinct same-named symbols across different files.
-pub fn resolve_cross_file_edges(all_nodes: &[Node], parsed_files: &[ParsedFile]) -> Vec<Edge> {
-    let mut refs = Vec::new();
-    for pf in parsed_files {
-        refs.extend(parsed_file_to_refs(pf));
-    }
-    resolve_cross_file_edges_from_refs(all_nodes, &refs)
-}
-
 /// Resolves cross-file edges directly from persisted `FileRefRecord` rows (zero re-parsing).
 pub fn resolve_cross_file_edges_from_refs(
     all_nodes: &[Node],
@@ -66,7 +56,10 @@ pub fn resolve_cross_file_edges_from_refs(
     let mut module_to_files: HashMap<String, Vec<String>> = HashMap::new();
 
     for n in all_nodes {
-        file_paths.insert(n.file_path.clone());
+        // Design tokens and prototypes are not sources, although their nodes have a path too
+        if n.kind == NodeKind::File {
+            file_paths.insert(n.file_path.clone());
+        }
         node_kind_map.insert(n.id.clone(), n.kind.clone());
         if n.kind == NodeKind::Module {
             module_to_files
@@ -74,7 +67,9 @@ pub fn resolve_cross_file_edges_from_refs(
                 .or_default()
                 .push(n.file_path.clone());
         }
-        if n.kind != NodeKind::File {
+        // Tables, routes, events, UI and product nodes share this table but can't be called or
+        // extended. Without this an incremental run links `snapshots()` to a table `snapshots`.
+        if n.kind.is_code_symbol() {
             by_file_and_name
                 .entry((n.file_path.clone(), n.name.clone()))
                 .or_default()
@@ -86,11 +81,13 @@ pub fn resolve_cross_file_edges_from_refs(
         }
     }
 
-    let file_list: Vec<String> = file_paths.iter().cloned().collect();
+    let mut file_list: Vec<String> = file_paths.iter().cloned().collect();
+    file_list.sort_unstable();
     let mut edges: Vec<Edge> = Vec::new();
-    let mut imported_files_by_src: HashMap<String, HashSet<String>> = HashMap::new();
+    // Ordered, so the same sources always resolve to the same edges
+    let mut imported_files_by_src: HashMap<String, BTreeSet<String>> = HashMap::new();
 
-    // 1. Resolve file-level IMPORTS (by path, module/namespace declaration, or package stem)
+    // Imports: by path, module or namespace declaration, or package stem
     for r in refs.iter().filter(|r| r.ref_kind == "import") {
         let src_file = &r.file_path;
         let src_file_id = file_node_id(src_file);
@@ -121,7 +118,6 @@ pub fn resolve_cross_file_edges_from_refs(
         }
     }
 
-    // 2. Resolve heritage (EXTENDS / IMPLEMENTS)
     for r in refs.iter().filter(|r| r.ref_kind == "heritage") {
         let imported = imported_files_by_src.get(&r.file_path);
         if let Some((target_id, prov, conf)) = resolve_symbol(
@@ -151,7 +147,7 @@ pub fn resolve_cross_file_edges_from_refs(
         }
     }
 
-    // 3. Resolve CALLS + promote TESTS edges when a test calls a non-test symbol
+    // Calls, and TESTS where a test calls something that is not a test
     for r in refs.iter().filter(|r| r.ref_kind == "call") {
         let imported = imported_files_by_src.get(&r.file_path);
         let receiver_hint = if r.extra.is_empty() {
@@ -290,19 +286,17 @@ fn resolve_symbol(
     src_file: &str,
     name: &str,
     receiver_hint: Option<&str>,
-    imported_files: Option<&HashSet<String>>,
+    imported_files: Option<&BTreeSet<String>>,
     by_file_and_name: &HashMap<(String, String), Vec<String>>,
     by_name: &HashMap<String, Vec<(String, String, NodeKind)>>,
     prefer_types: bool,
 ) -> Option<(String, Provenance, f64)> {
-    // 1. Same file exact match
     if let Some(ids) = by_file_and_name.get(&(src_file.to_string(), name.to_string())) {
-        if let Some(best) = pick_best_id(ids, receiver_hint) {
-            return Some((best, Provenance::AstExtracted, 0.95));
+        if let Some(hit) = pick_best_id(ids, receiver_hint, 0.95) {
+            return Some(hit);
         }
     }
 
-    // 2. Imported files exact match
     if let Some(imp_set) = imported_files {
         let mut candidates = Vec::new();
         for imp_file in imp_set {
@@ -310,12 +304,11 @@ fn resolve_symbol(
                 candidates.extend(ids.iter().cloned());
             }
         }
-        if let Some(best) = pick_best_id(&candidates, receiver_hint) {
-            return Some((best, Provenance::AstExtracted, 0.90));
+        if let Some(hit) = pick_best_id(&candidates, receiver_hint, 0.90) {
+            return Some(hit);
         }
     }
 
-    // 3. Global symbol table (unique or disambiguated — never blindly attach ambiguous names!)
     let global = by_name.get(name)?;
     let filtered: Vec<&(String, String, NodeKind)> = if prefer_types {
         let t: Vec<_> = global
@@ -338,7 +331,6 @@ fn resolve_symbol(
 
     let generic = !prefer_types && is_ambiguous_generic_name(name);
 
-    // Disambiguate by receiver hint first
     if let Some(recv) = receiver_hint {
         let recv_low = recv.to_ascii_lowercase();
         let recv_hits: Vec<&&(String, String, NodeKind)> = filtered
@@ -353,7 +345,6 @@ fn resolve_symbol(
         }
     }
 
-    // Same-directory match (prefer unambiguous matches, and never attach generic names if multiple match)
     let src_dir = Path::new(src_file)
         .parent()
         .and_then(|p| p.to_str())
@@ -368,29 +359,36 @@ fn resolve_symbol(
         }
     }
 
-    // Globally unique non-generic symbol
     if filtered.len() == 1 && !generic {
         return Some((filtered[0].0.clone(), Provenance::AstExtracted, 0.80));
     }
 
-    // Do NOT blindly attach unimported, globally ambiguous symbols to `filtered.first()`.
+    // Several candidates and no import: a missing link is better than a wrong one
     None
 }
 
-fn pick_best_id(ids: &[String], receiver_hint: Option<&str>) -> Option<String> {
-    if ids.is_empty() {
-        return None;
-    }
-    if ids.len() == 1 {
-        return Some(ids[0].clone());
+/// Picks one of several same-named symbols. When nothing tells them apart the first by id is used
+/// and marked `Ambiguous`, so a guess is never reported as an extracted fact.
+fn pick_best_id(
+    ids: &[String],
+    receiver_hint: Option<&str>,
+    confidence: f64,
+) -> Option<(String, Provenance, f64)> {
+    if let [only] = ids {
+        return Some((only.clone(), Provenance::AstExtracted, confidence));
     }
     if let Some(recv) = receiver_hint {
         let r = recv.to_ascii_lowercase();
-        if let Some(hit) = ids.iter().find(|id| id.to_ascii_lowercase().contains(&r)) {
-            return Some(hit.clone());
+        if let Some(hit) = ids
+            .iter()
+            .filter(|id| id.to_ascii_lowercase().contains(&r))
+            .min()
+        {
+            return Some((hit.clone(), Provenance::AstExtracted, confidence));
         }
     }
-    Some(ids[0].clone())
+    let first = ids.iter().min()?;
+    Some((first.clone(), Provenance::Ambiguous, 0.40))
 }
 
 fn resolve_import_specifier(from_file: &str, specifier: &str, all_files: &[String]) -> Vec<String> {
@@ -400,7 +398,7 @@ fn resolve_import_specifier(from_file: &str, specifier: &str, all_files: &[Strin
         return matches;
     }
 
-    // Direct relative path resolution (TS/JS/R/C/C++)
+    // TS, JS, R, C and C++: relative paths
     if spec.starts_with('.') {
         let base_dir = Path::new(from_file).parent().unwrap_or_else(|| Path::new(""));
         let joined = normalize_path(&base_dir.join(spec));
@@ -453,7 +451,7 @@ fn resolve_import_specifier(from_file: &str, specifier: &str, all_files: &[Strin
             matches.push(f.clone());
             continue;
         }
-        // Go package folder match or C# namespace directory/file match
+        // Go package folders and C# namespaces
         if !last_seg.is_empty() {
             if let Some(parent) = Path::new(f).parent().and_then(|p| p.file_name()).and_then(|s| s.to_str()) {
                 if parent.eq_ignore_ascii_case(&last_seg) {

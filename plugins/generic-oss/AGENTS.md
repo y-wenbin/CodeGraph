@@ -1,6 +1,6 @@
 # CodeGraph Instructions (DeepSeek, OpenHands, SWE-agent, Cline, Goose, Aider & Shell Harnesses)
 
-This repository supports **CodeGraph**, a local-first SQLite + WAL + FTS5 codebase and product knowledge graph across 16 languages.
+This repository supports **CodeGraph**, the free, agnostic and local knowledge graph for you and your agents. It covers code and product context across 16 languages, in one SQLite file.
 
 ## Option A — MCP Tools (Preferred when MCP is supported)
 Connect via stdio (`codegraph mcp`) or Streamable HTTP (`codegraph daemon --port 7421` → `POST http://127.0.0.1:7421/mcp`):

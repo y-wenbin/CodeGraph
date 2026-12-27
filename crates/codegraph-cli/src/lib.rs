@@ -1,8 +1,12 @@
 pub mod embedded_ui;
+pub mod harness_config;
+pub mod http;
 pub mod mcp;
+pub mod mcp_http;
 pub mod pipeline;
 pub mod pr_walkthrough;
 pub mod security;
 pub mod server;
 pub mod setup;
+pub mod state_file;
 pub mod workspace;

@@ -48,7 +48,7 @@ def charge_card(amount: float) -> bool:
     run_git(rp, &["add", "."]);
     run_git(rp, &["commit", "-m", "initial billing module"]);
 
-    // Commit 2: ENG-142 edits ONLY charge_card
+    // Commit 2: ENG-142 edits only charge_card
     std::fs::write(
         rp.join("src/billing.py"),
         r#"def compute_tax(subtotal: float) -> float:
@@ -66,7 +66,7 @@ def charge_card(amount: float) -> bool:
     run_git(rp, &["add", "."]);
     run_git(rp, &["commit", "-m", "ENG-142 fix rounding in charge_card"]);
 
-    // Commit 3: LARK-88 + #19 edits ONLY compute_tax
+    // Commit 3: LARK-88 + #19 edits only compute_tax
     std::fs::write(
         rp.join("src/billing.py"),
         r#"def compute_tax(subtotal: float) -> float:
@@ -118,12 +118,12 @@ def charge_card(amount: float) -> bool:
         charge_tickets, tax_tickets
     );
 
-    // Exact diff-hunk isolation: charge_card -> ENG-142 + OPS-77 (NOT LARK-88!)
+    // Exact diff-hunk isolation: charge_card -> ENG-142 + OPS-77 (not LARK-88)
     assert!(charge_tickets.contains(&"ticket::ENG-142".to_string()));
     assert!(charge_tickets.contains(&"ticket::OPS-77".to_string()));
     assert!(!charge_tickets.contains(&"ticket::LARK-88".to_string()));
 
-    // compute_tax -> LARK-88 + GH-19 (NOT ENG-142!)
+    // compute_tax -> LARK-88 + GH-19 (not ENG-142)
     assert!(tax_tickets.contains(&"ticket::LARK-88".to_string()));
     assert!(tax_tickets.contains(&"ticket::GH-19".to_string()));
     assert!(!tax_tickets.contains(&"ticket::ENG-142".to_string()));
@@ -135,7 +135,7 @@ fn phase_p3_forward_lark_bitable_json_csv_and_custom_cmd_sync() {
     let repo = dir.path();
     std::fs::create_dir_all(repo.join(".codegraph")).unwrap();
 
-    // 1. Configure custom Lark Bitable dot-path field mapping in .codegraph/config.yaml
+    // Configure custom Lark Bitable dot-path field mapping in .codegraph/config.yaml
     std::fs::write(
         repo.join(".codegraph/config.yaml"),
         r#"
@@ -160,7 +160,7 @@ tickets:
     )
     .unwrap();
 
-    // 2. Lark Bitable nested JSON export
+    // Lark Bitable nested JSON export
     let lark_json = repo.join(".codegraph/lark_tickets.json");
     std::fs::write(
         &lark_json,
@@ -187,7 +187,7 @@ tickets:
     )
     .unwrap();
 
-    // 3. Generic CSV export (e.g., Lark Bitable / Notion / Airtable CSV)
+    // Generic CSV export (e.g., Lark Bitable / Notion / Airtable CSV)
     let csv_file = repo.join(".codegraph/notion_export.csv");
     std::fs::write(
         &csv_file,
@@ -217,7 +217,7 @@ tickets:
     .unwrap();
     assert_eq!(rep_csv.tickets_synced, 1);
 
-    // 4. Universal `custom_cmd` adapter (cross-platform Unix sh + Windows cmd)
+    // Universal `custom_cmd` adapter (cross-platform Unix sh + Windows cmd)
     let custom_out = repo.join(".codegraph/custom_out.json");
     std::fs::write(
         &custom_out,
@@ -232,7 +232,7 @@ tickets:
     let rep_cmd = sync_tickets_from_custom_cmd(repo, &mut store, custom_cmd, "custom", None).unwrap();
     assert_eq!(rep_cmd.tickets_synced, 1);
 
-    // FTS5 locates tickets from all 3 trackers by natural language!
+    // FTS5 locates tickets from all 3 trackers by natural language
     assert!(!store.locate("idempotency key", Some(&NodeKind::Ticket), 5).unwrap().is_empty());
     assert!(!store.locate("multi-currency", Some(&NodeKind::Ticket), 5).unwrap().is_empty());
     assert!(!store.locate("Internal ERP", Some(&NodeKind::Ticket), 5).unwrap().is_empty());
@@ -281,7 +281,7 @@ features:
     )
     .unwrap();
 
-    // Design snapshot with a FUTURE timestamp (triggers stale implementation drift!) + an unimplemented prototype
+    // Design snapshot with a future timestamp (triggers stale implementation drift) + an unimplemented prototype
     let future_ts = codegraph_store::unix_now() + 86_400;
     std::fs::write(
         repo.join(".codegraph/design.json"),

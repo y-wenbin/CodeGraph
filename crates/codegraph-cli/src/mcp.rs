@@ -1,7 +1,7 @@
 use crate::pipeline::run_adaptive_enrichment;
 use crate::workspace::{
-    build_repo_identity, compute_repo_id, default_codegraph_home, ensure_repo_bootstrapped,
-    list_registered_repos, parse_file_uri, resolve_repo_reference, StorageMode,
+    build_repo_identity, compute_repo_id, default_codegraph_home, find_repo_root,
+    list_registered_repos, open_repo, parse_file_uri, RepoRoot, StorageMode,
 };
 use anyhow::Result;
 use codegraph_graph::{
@@ -14,13 +14,11 @@ use codegraph_parser::sync_dirty_files;
 use codegraph_store::{unix_now, Annotation, GraphStore, NodeKind};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+pub use crate::mcp_http::{run_http_mcp_server, spawn_ephemeral_mcp_http_server, McpHttpHandle};
 
 pub fn mcp_tools_manifest() -> Value {
     let repo_prop = json!({
@@ -316,20 +314,93 @@ pub fn mcp_resources_manifest() -> Value {
     ])
 }
 
-/// Multi-repository MCP session supporting one global MCP server serving multiple distinct
-/// projects on the same device without cross-contamination.
-pub struct McpSession {
-    pub default_repo: PathBuf,
+/// Where a client's roots come from. A later variant outranks an earlier one, in whatever order the
+/// messages arrive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum RootsFrom {
+    WorkingDir,
+    Initialize,
+    Client,
+}
+
+/// What one client has open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Workspace {
     pub active_repo: PathBuf,
     pub roots: Vec<PathBuf>,
+    from: RootsFrom,
+    can_list_roots: bool,
+    should_ask_roots: bool,
+    /// Number of `roots/list` requests so far, because each needs its own id
+    roots_requests: u32,
+}
+
+impl Workspace {
+    fn new(repo: PathBuf) -> Self {
+        Self {
+            roots: vec![repo.clone()],
+            active_repo: repo,
+            from: RootsFrom::WorkingDir,
+            can_list_roots: false,
+            should_ask_roots: false,
+            roots_requests: 0,
+        }
+    }
+
+    fn roots_request_id(&self) -> String {
+        format!("codegraph-roots-{}", self.roots_requests)
+    }
+
+    /// Fails when none of `uris` is a project; the roots then stay as they are.
+    fn set_roots(&mut self, uris: &[String], from: RootsFrom) -> Result<()> {
+        if from < self.from {
+            return Ok(());
+        }
+        let mut roots: Vec<PathBuf> = Vec::new();
+        let mut problem = None;
+        for uri in uris {
+            let path = parse_file_uri(uri).unwrap_or_else(|| PathBuf::from(uri));
+            match RepoRoot::locate(&path) {
+                Ok(root) if roots.iter().any(|r| r == root.as_path()) => {}
+                Ok(root) => roots.push(root.as_path().to_path_buf()),
+                Err(e) => problem = Some(e),
+            }
+        }
+        match (roots.first(), problem) {
+            (Some(first), _) => {
+                self.active_repo = first.clone();
+                self.roots = roots;
+                self.from = from;
+                Ok(())
+            }
+            (None, Some(e)) => Err(e),
+            (None, None) => Ok(()),
+        }
+    }
+}
+
+type SharedStore = Arc<Mutex<Option<GraphStore>>>;
+
+/// A request that panicked leaves nothing half-done here: databases roll back by themselves.
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One MCP server for every project on the device.
+pub struct McpSession {
+    pub default_repo: PathBuf,
+    /// The workspace of the stdio client, and the one that new HTTP clients start with
+    pub workspace: Workspace,
     pub read_only: bool,
     pub storage_mode: StorageMode,
     pub codegraph_home: PathBuf,
     pub custom_db: Option<PathBuf>,
-    stores: HashMap<PathBuf, GraphStore>,
+    /// Each project has its own lock, so that a long first index only blocks its own project
+    stores: Mutex<HashMap<PathBuf, SharedStore>>,
 }
 
 impl McpSession {
+    /// `default_repo` is only checked when a tool needs it: many apps start their servers in `/`.
     pub fn new(
         default_repo: PathBuf,
         read_only: bool,
@@ -337,140 +408,116 @@ impl McpSession {
         codegraph_home: PathBuf,
         custom_db: Option<PathBuf>,
     ) -> Self {
-        let canon = default_repo.canonicalize().unwrap_or(default_repo);
+        let root = find_repo_root(&default_repo);
         Self {
-            default_repo: canon.clone(),
-            active_repo: canon.clone(),
-            roots: vec![canon],
+            default_repo: root.clone(),
+            workspace: Workspace::new(root),
             read_only,
             storage_mode,
             codegraph_home,
             custom_db,
-            stores: HashMap::new(),
+            stores: Mutex::default(),
         }
     }
 
-    /// Updates active workspace roots from MCP `roots/list` URIs (`file://...`).
-    pub fn set_roots_from_uris(&mut self, uris: &[String]) {
-        let parsed: Vec<PathBuf> = uris
-            .iter()
-            .filter_map(|u| parse_file_uri(u).or_else(|| Some(PathBuf::from(u))))
-            .map(|p| p.canonicalize().unwrap_or(p))
-            .filter(|p| p.is_dir())
-            .collect();
-        if !parsed.is_empty() {
-            self.active_repo = parsed[0].clone();
-            self.roots = parsed;
+    fn with_store<T>(
+        &self,
+        root: &RepoRoot,
+        work: impl FnOnce(&mut GraphStore) -> Result<T>,
+    ) -> Result<T> {
+        let path = root.as_path();
+        let shared = Arc::clone(lock(&self.stores).entry(path.to_path_buf()).or_default());
+        let mut store = lock(&shared);
+        if store.is_none() {
+            let custom_db = self.custom_db.as_deref().filter(|_| path == self.default_repo);
+            let identity =
+                build_repo_identity(root, custom_db, self.storage_mode, &self.codegraph_home);
+            *store = Some(open_repo(&identity, &self.codegraph_home)?.0);
         }
-    }
-
-    fn resolve_target_repo(&self, args: &Value) -> PathBuf {
-        if let Some(repo_arg) = args.get("repo").and_then(|v| v.as_str()) {
-            if !repo_arg.trim().is_empty() {
-                return resolve_repo_reference(repo_arg, &self.active_repo, &self.codegraph_home);
-            }
-        }
-        self.active_repo.clone()
-    }
-
-    fn open_or_get_store(&mut self, repo_root: &Path) -> Result<(PathBuf, &mut GraphStore)> {
-        let canon = repo_root
-            .canonicalize()
-            .unwrap_or_else(|_| repo_root.to_path_buf());
-        let custom_db = if canon == self.default_repo {
-            self.custom_db.as_deref()
-        } else {
-            None
-        };
-        let identity = build_repo_identity(&canon, custom_db, self.storage_mode, &self.codegraph_home);
-
-        if !self.stores.contains_key(&canon) {
-            let mut store = GraphStore::open(&identity.db_path)?;
-            ensure_repo_bootstrapped(&identity, &mut store, &self.codegraph_home)?;
-            self.stores.insert(canon.clone(), store);
-        }
-
-        let store = self
-            .stores
-            .get_mut(&canon)
-            .expect("store inserted above");
-        Ok((canon, store))
+        work(store.as_mut().expect("opened above"))
     }
 
     pub fn handle_request(&mut self, req: &Value) -> Option<Value> {
-        let id = req.get("id").cloned();
-        let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
+        let mut workspace = self.workspace.clone();
+        let answer = self.handle_message(&mut workspace, req);
+        self.workspace = workspace;
+        answer
+    }
 
-        // Handle client-sent root update notifications cleanly
-        if method == "notifications/roots/list_changed" {
-            if let Some(roots_arr) = req
-                .get("params")
-                .and_then(|p| p.get("roots"))
-                .and_then(|r| r.as_array())
-            {
-                let uris: Vec<String> = roots_arr
-                    .iter()
-                    .filter_map(|r| r.get("uri").and_then(|u| u.as_str()).map(|s| s.to_string()))
-                    .collect();
-                self.set_roots_from_uris(&uris);
+    /// Answers a JSON-RPC message or batch. `None` when there is nothing to answer.
+    pub fn handle_message(&self, workspace: &mut Workspace, message: &Value) -> Option<Value> {
+        match message {
+            Value::Array(batch) if !batch.is_empty() => {
+                let answers: Vec<Value> =
+                    batch.iter().filter_map(|m| self.handle_single(workspace, m)).collect();
+                (!answers.is_empty()).then_some(Value::Array(answers))
+            }
+            _ => self.handle_single(workspace, message),
+        }
+    }
+
+    /// The question to put to a client that announced its roots or a change of them.
+    fn take_roots_request(&mut self) -> Option<Value> {
+        let workspace = &mut self.workspace;
+        std::mem::take(&mut workspace.should_ask_roots).then(|| {
+            workspace.roots_requests += 1;
+            json!({ "jsonrpc": "2.0", "id": workspace.roots_request_id(), "method": "roots/list" })
+        })
+    }
+
+    fn handle_single(&self, workspace: &mut Workspace, req: &Value) -> Option<Value> {
+        let id = req.get("id").cloned();
+        let Some(method) = req.get("method").and_then(Value::as_str) else {
+            let is_answer = req.get("result").is_some() || req.get("error").is_some();
+            if is_answer {
+                if id.as_ref().is_some_and(|id| *id == workspace.roots_request_id()) {
+                    let _ = workspace.set_roots(&root_uris(&req["result"]), RootsFrom::Client);
+                }
+                return None;
+            }
+            return Some(error_response(id.unwrap_or(Value::Null), -32600, "invalid request"));
+        };
+
+        let Some(id_val) = id else {
+            let is_change = method == "notifications/roots/list_changed";
+            let uris = root_uris(&req["params"]);
+            if is_change && !uris.is_empty() {
+                let _ = workspace.set_roots(&uris, RootsFrom::Client);
+            } else if is_change || method == "notifications/initialized" {
+                workspace.should_ask_roots = workspace.can_list_roots;
             }
             return None;
-        }
-
-        if id.is_none() && method.starts_with("notifications/") {
-            return None;
-        }
-
-        let id_val = id.unwrap_or(Value::Null);
+        };
 
         match method {
             "initialize" => {
-                // Opportunistically capture rootUri / workspaceFolders if client sends them
-                if let Some(params) = req.get("params") {
-                    let mut uris = Vec::new();
-                    if let Some(folders) = params.get("workspaceFolders").and_then(|v| v.as_array()) {
-                        for f in folders {
-                            if let Some(u) = f.get("uri").and_then(|v| v.as_str()) {
-                                uris.push(u.to_string());
-                            }
-                        }
-                    }
-                    if let Some(u) = params.get("rootUri").and_then(|v| v.as_str()) {
-                        uris.push(u.to_string());
-                    }
-                    if !uris.is_empty() {
-                        self.set_roots_from_uris(&uris);
-                    }
-                }
+                let params = &req["params"];
+                workspace.can_list_roots = params["capabilities"].get("roots").is_some();
+                let folders = params["workspaceFolders"].as_array().into_iter().flatten();
+                let uris: Vec<String> = [&params["rootUri"]]
+                    .into_iter()
+                    .chain(folders.map(|f| &f["uri"]))
+                    .filter_map(|uri| uri.as_str().map(str::to_string))
+                    .collect();
+                let _ = workspace.set_roots(&uris, RootsFrom::Initialize);
                 Some(json!({
                     "jsonrpc": "2.0",
                     "id": id_val,
                     "result": initialize_result()
                 }))
             }
+            "ping" => Some(json!({ "jsonrpc": "2.0", "id": id_val, "result": {} })),
             "roots/set" => {
-                let uris: Vec<String> = req
-                    .get("params")
-                    .and_then(|p| p.get("roots"))
-                    .and_then(|r| r.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|item| {
-                                item.as_str()
-                                    .or_else(|| item.get("uri").and_then(|u| u.as_str()))
-                                    .map(|s| s.to_string())
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                self.set_roots_from_uris(&uris);
+                if let Err(e) = workspace.set_roots(&root_uris(&req["params"]), RootsFrom::Client) {
+                    return Some(error_response(id_val, -32602, &e.to_string()));
+                }
                 Some(json!({
                     "jsonrpc": "2.0",
                     "id": id_val,
                     "result": {
-                        "active_repo_id": compute_repo_id(&self.active_repo),
-                        "active_repo_root": self.active_repo.to_string_lossy(),
-                        "roots": self.roots.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()
+                        "active_repo_id": compute_repo_id(&workspace.active_repo),
+                        "active_repo_root": workspace.active_repo,
+                        "roots": workspace.roots
                     }
                 }))
             }
@@ -483,7 +530,7 @@ impl McpSession {
                     .and_then(|p| p.get("uri"))
                     .and_then(|u| u.as_str())
                     .unwrap_or("");
-                Some(format_resource_read_response(id_val, uri, self.read_resource(uri)))
+                Some(format_resource_read_response(id_val, uri, self.read_resource(workspace, uri)))
             }
             "tools/call" => {
                 let params = req.get("params").cloned().unwrap_or(Value::Null);
@@ -493,23 +540,16 @@ impl McpSession {
                 let result = if name == "list_repos" {
                     Ok(json!({
                         "freshness": { "sync_ms": 0 },
-                        "repo_context": repo_context_json(&self.active_repo),
+                        "repo_context": repo_context_json(&workspace.active_repo),
                         "data": {
-                            "active_repo_id": compute_repo_id(&self.active_repo),
-                            "active_repo_root": self.active_repo.to_string_lossy(),
-                            "session_roots": self.roots.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>(),
+                            "active_repo_id": compute_repo_id(&workspace.active_repo),
+                            "active_repo_root": workspace.active_repo,
+                            "session_roots": workspace.roots,
                             "registered_repos": list_registered_repos(&self.codegraph_home)
                         }
                     }))
                 } else {
-                    let target_repo = self.resolve_target_repo(&args);
-                    let read_only = self.read_only;
-                    match self.open_or_get_store(&target_repo) {
-                        Ok((canon_repo, store)) => {
-                            dispatch_tool_call_with_opts(&canon_repo, store, name, &args, read_only)
-                        }
-                        Err(e) => Err(e),
-                    }
+                    self.call_tool(workspace, name, &args)
                 };
 
                 Some(format_tool_call_response(id_val, result))
@@ -518,19 +558,42 @@ impl McpSession {
         }
     }
 
-    fn read_resource(&mut self, uri: &str) -> Result<String> {
-        if uri == "codegraph://repos" {
-            return Ok(serde_json::to_string_pretty(&json!({
-                "active_repo_id": compute_repo_id(&self.active_repo),
-                "active_repo_root": self.active_repo.to_string_lossy(),
-                "registered_repos": list_registered_repos(&self.codegraph_home)
-            }))?);
-        }
-        let target = self.active_repo.clone();
-        let home = self.codegraph_home.clone();
-        let (canon, store) = self.open_or_get_store(&target)?;
-        read_resource_for_store(&canon, store, uri, &home)
+    fn call_tool(&self, workspace: &Workspace, name: &str, args: &Value) -> Result<Value> {
+        let reference = args.get("repo").and_then(Value::as_str).unwrap_or("");
+        let root =
+            RepoRoot::from_reference(reference, &workspace.active_repo, &self.codegraph_home)?;
+        self.with_store(&root, |store| {
+            dispatch_tool_call_with_opts(root.as_path(), store, name, args, self.read_only)
+        })
     }
+
+    fn read_resource(&self, workspace: &Workspace, uri: &str) -> Result<String> {
+        if uri == "codegraph://repos" {
+            return repos_resource(&workspace.active_repo, &self.codegraph_home);
+        }
+        let root = RepoRoot::locate(&workspace.active_repo)?;
+        self.with_store(&root, |store| {
+            read_resource_for_store(root.as_path(), store, uri, &self.codegraph_home)
+        })
+    }
+}
+
+/// The URIs in `{ "roots": [...] }`, given as `{ "uri": "..." }` or as plain strings.
+fn root_uris(params: &Value) -> Vec<String> {
+    let roots = params["roots"].as_array().into_iter().flatten();
+    roots.filter_map(|r| r.as_str().or_else(|| r["uri"].as_str())).map(str::to_string).collect()
+}
+
+fn repos_resource(active_repo: &Path, codegraph_home: &Path) -> Result<String> {
+    Ok(serde_json::to_string_pretty(&json!({
+        "active_repo_id": compute_repo_id(active_repo),
+        "active_repo_root": active_repo,
+        "registered_repos": list_registered_repos(codegraph_home)
+    }))?)
+}
+
+fn error_response(id: Value, code: i32, message: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
 fn build_prompt_response(name: &str, args: &Value) -> Result<Value> {
@@ -579,7 +642,7 @@ fn build_prompt_response(name: &str, args: &Value) -> Result<Value> {
     }))
 }
 
-fn repo_context_json(repo_root: &Path) -> Value {
+pub(crate) fn repo_context_json(repo_root: &Path) -> Value {
     let canon = repo_root
         .canonicalize()
         .unwrap_or_else(|_| repo_root.to_path_buf());
@@ -646,11 +709,7 @@ fn read_resource_for_store(
     codegraph_home: &Path,
 ) -> Result<String> {
     match uri {
-        "codegraph://repos" => Ok(serde_json::to_string_pretty(&json!({
-            "active_repo_id": compute_repo_id(&repo_root.canonicalize().unwrap_or_else(|_| repo_root.to_path_buf())),
-            "active_repo_root": repo_root.to_string_lossy(),
-            "registered_repos": list_registered_repos(codegraph_home)
-        }))?),
+        "codegraph://repos" => repos_resource(repo_root, codegraph_home),
         "codegraph://capabilities" => {
             let cap = probe_capabilities(repo_root, store)?;
             Ok(serde_json::to_string_pretty(&cap)?)
@@ -716,14 +775,7 @@ fn format_tool_call_response(id_val: Value, result: Result<Value>) -> Value {
 }
 
 fn method_not_found_response(id_val: Value, method: &str) -> Value {
-    json!({
-        "jsonrpc": "2.0",
-        "id": id_val,
-        "error": {
-            "code": -32601,
-            "message": format!("method not found: {method}")
-        }
-    })
+    error_response(id_val, -32601, &format!("method not found: {method}"))
 }
 
 /// Backward-compatible single-store JSON-RPC 2.0 MCP request handler sharing dispatch with `McpSession`.
@@ -747,6 +799,7 @@ pub fn handle_jsonrpc_request(
             "id": id_val,
             "result": initialize_result()
         })),
+        "ping" => Some(json!({ "jsonrpc": "2.0", "id": id_val, "result": {} })),
         "tools/list" | "prompts/list" | "prompts/get" | "resources/list" => {
             handle_static_mcp_method(method, id_val, req)
         }
@@ -795,7 +848,7 @@ fn dispatch_tool_call_with_opts(
     }
 
     let sync = sync_dirty_files(repo_root, store)?;
-    if sync.files_indexed > 0 || sync.files_deleted > 0 {
+    if sync.needs_enrichment {
         if let Err(e) = run_adaptive_enrichment(repo_root, store, None) {
             eprintln!("[codegraph-mcp] warning: enrichment failed after dirty sync: {e}");
         }
@@ -979,6 +1032,10 @@ fn dispatch_tool_call_with_opts(
         _ => anyhow::bail!("unknown tool `{name}`"),
     };
 
+    if matches!(name, "annotate" | "upsert_concept" | "link_nodes") {
+        store.mark_changed()?;
+    }
+
     Ok(json!({
         "freshness": freshness,
         "repo_context": repo_context_json(repo_root),
@@ -987,219 +1044,20 @@ fn dispatch_tool_call_with_opts(
 }
 
 pub fn run_stdio_mcp_server(session: &mut McpSession) -> Result<()> {
-    let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
-    for line in stdin.lock().lines() {
+    for line in std::io::stdin().lock().split(b'\n') {
         let line = line?;
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
+        if line.trim_ascii().is_empty() {
             continue;
         }
-        let req: Value = match serde_json::from_str(trimmed) {
-            Ok(v) => v,
-            Err(e) => {
-                let err_resp = json!({
-                    "jsonrpc": "2.0",
-                    "id": Value::Null,
-                    "error": { "code": -32700, "message": format!("parse error: {e}") }
-                });
-                writeln!(stdout, "{}", serde_json::to_string(&err_resp)?)?;
-                stdout.flush()?;
-                continue;
-            }
+        let answer = match serde_json::from_slice(&line) {
+            Ok(message) => session.handle_request(&message),
+            Err(e) => Some(error_response(Value::Null, -32700, &format!("parse error: {e}"))),
         };
-        if let Some(resp) = session.handle_request(&req) {
-            writeln!(stdout, "{}", serde_json::to_string(&resp)?)?;
+        for message in answer.into_iter().chain(session.take_roots_request()) {
+            writeln!(stdout, "{message}")?;
             stdout.flush()?;
         }
     }
-    Ok(())
-}
-
-pub struct McpHttpHandle {
-    pub addr: SocketAddr,
-    shutdown: Arc<AtomicBool>,
-}
-
-impl McpHttpHandle {
-    pub fn shutdown(&self) {
-        self.shutdown.store(true, Ordering::SeqCst);
-        let _ = TcpStream::connect(self.addr);
-    }
-}
-
-/// Starts a Streamable HTTP JSON-RPC 2.0 MCP server (`POST /mcp`, `GET /mcp/health`)
-/// for remote, containerized, and open-source Python/DeepSeek/OpenHands harnesses.
-pub fn run_http_mcp_server(session: McpSession, host: &str, port: u16) -> Result<()> {
-    let listener = TcpListener::bind(format!("{host}:{port}"))?;
-    let addr = listener.local_addr()?;
-    eprintln!(
-        "codegraph MCP Streamable HTTP server listening on http://{addr}/mcp (default repo: {})",
-        session.default_repo.display()
-    );
-    let shared = Arc::new(Mutex::new(session));
-    let shutdown = Arc::new(AtomicBool::new(false));
-    mcp_http_loop(listener, shared, shutdown)
-}
-
-pub fn spawn_ephemeral_mcp_http_server(session: McpSession) -> Result<McpHttpHandle> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let addr = listener.local_addr()?;
-    let shared = Arc::new(Mutex::new(session));
-    let shutdown = Arc::new(AtomicBool::new(false));
-    let sd = Arc::clone(&shutdown);
-    thread::spawn(move || {
-        let _ = mcp_http_loop(listener, shared, sd);
-    });
-    Ok(McpHttpHandle { addr, shutdown })
-}
-
-fn mcp_http_loop(
-    listener: TcpListener,
-    session: Arc<Mutex<McpSession>>,
-    shutdown: Arc<AtomicBool>,
-) -> Result<()> {
-    for incoming in listener.incoming() {
-        if shutdown.load(Ordering::SeqCst) {
-            break;
-        }
-        let Ok(stream) = incoming else {
-            continue;
-        };
-        if shutdown.load(Ordering::SeqCst) {
-            break;
-        }
-        let sess = Arc::clone(&session);
-        thread::spawn(move || {
-            let _ = handle_mcp_http_conn(stream, &sess);
-        });
-    }
-    Ok(())
-}
-
-fn handle_mcp_http_conn(mut stream: TcpStream, session: &Arc<Mutex<McpSession>>) -> Result<()> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-
-    // Scope BufReader over `&mut stream` to avoid `try_clone()` socket duplication
-    // races on Windows (Winsock2 WSAECONNRESET / error 10054).
-    let (method, path, body) = {
-        let mut reader = BufReader::new(&mut stream);
-        let mut req_line = String::new();
-        if reader.read_line(&mut req_line)? == 0 {
-            return Ok(());
-        }
-        let parts: Vec<&str> = req_line.split_whitespace().collect();
-        if parts.len() < 2 {
-            drop(reader);
-            let res = write_http_json(&mut stream, 400, &json!({ "error": "malformed request" }));
-            finish_mcp_http_connection(stream);
-            return res;
-        }
-        let method = parts[0].to_string();
-        let path = parts[1].split('?').next().unwrap_or(parts[1]).to_string();
-
-        let mut content_len: usize = 0;
-        loop {
-            let mut hline = String::new();
-            if reader.read_line(&mut hline)? == 0 {
-                break;
-            }
-            let trimmed = hline.trim();
-            if trimmed.is_empty() {
-                break;
-            }
-            if let Some((k, v)) = trimmed.split_once(':') {
-                if k.eq_ignore_ascii_case("content-length") {
-                    content_len = v.trim().parse::<usize>().unwrap_or(0);
-                }
-            }
-        }
-        let mut body = vec![0u8; content_len.min(2 * 1024 * 1024)];
-        if !body.is_empty() {
-            reader.read_exact(&mut body)?;
-        }
-        (method, path, body)
-    };
-
-    let res = if method == "OPTIONS" {
-        let resp = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nConnection: close\r\n\r\n";
-        stream.write_all(resp.as_bytes())?;
-        stream.flush()?;
-        Ok(())
-    } else if method == "GET" && (path == "/mcp/health" || path == "/health") {
-        let guard = session.lock().map_err(|_| anyhow::anyhow!("session lock poisoned"))?;
-        let repos = list_registered_repos(&guard.codegraph_home);
-        write_http_json(
-            &mut stream,
-            200,
-            &json!({
-                "status": "ok",
-                "service": "codegraph-mcp-http",
-                "version": env!("CARGO_PKG_VERSION"),
-                "read_only": guard.read_only,
-                "active_repo": repo_context_json(&guard.active_repo),
-                "registered_repos_count": repos.len()
-            }),
-        )
-    } else if method == "POST" && (path == "/mcp" || path == "/") {
-        match serde_json::from_slice::<Value>(&body) {
-            Ok(rpc) => {
-                let mut guard = session.lock().map_err(|_| anyhow::anyhow!("session lock poisoned"))?;
-                match guard.handle_request(&rpc) {
-                    Some(resp) => write_http_json(&mut stream, 200, &resp),
-                    None => {
-                        let resp = "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
-                        stream.write_all(resp.as_bytes())?;
-                        stream.flush()?;
-                        Ok(())
-                    }
-                }
-            }
-            Err(e) => write_http_json(
-                &mut stream,
-                400,
-                &json!({
-                    "jsonrpc": "2.0",
-                    "id": Value::Null,
-                    "error": { "code": -32700, "message": format!("parse error: {e}") }
-                }),
-            ),
-        }
-    } else {
-        write_http_json(&mut stream, 404, &json!({ "error": "not found; POST /mcp or GET /mcp/health" }))
-    };
-
-    finish_mcp_http_connection(stream);
-    res
-}
-
-fn finish_mcp_http_connection(mut stream: TcpStream) {
-    let _ = stream.shutdown(Shutdown::Write);
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
-    let mut drain = [0u8; 64];
-    while let Ok(n) = stream.read(&mut drain) {
-        if n == 0 {
-            break;
-        }
-    }
-}
-
-fn write_http_json(stream: &mut TcpStream, status: u16, val: &Value) -> Result<()> {
-    let bytes = serde_json::to_vec(val)?;
-    let reason = match status {
-        200 => "OK",
-        400 => "Bad Request",
-        404 => "Not Found",
-        _ => "Error",
-    };
-    let head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-        bytes.len()
-    );
-    let mut payload = Vec::with_capacity(head.len() + bytes.len());
-    payload.extend_from_slice(head.as_bytes());
-    payload.extend_from_slice(&bytes);
-    stream.write_all(&payload)?;
-    stream.flush()?;
     Ok(())
 }

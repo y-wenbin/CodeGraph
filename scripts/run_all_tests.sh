@@ -6,6 +6,9 @@ cd "$ROOT_DIR"
 
 echo "=== 1. Rust Core + Product/Design/Ticket Backtests & Forward Tests (Phases 0-4 + P1-P4) ==="
 cargo test --offline --workspace --exclude codegraph-cli
+cargo test --offline -p codegraph-cli --lib
+cargo test --offline -p codegraph-cli --test index_consistency_tests
+cargo test --offline -p codegraph-cli --test edge_case_regression_tests
 cargo test --offline -p codegraph-cli --test phase0_smoke
 cargo test --offline -p codegraph-cli --test phase3_graph_mcp_tests
 cargo test --offline -p codegraph-cli --test phase4_enrichment_tests
@@ -21,6 +24,7 @@ pnpm --dir packages/explorer-ui build
 
 echo "=== 3. Multi-Harness Manifest Sync Verification (Phase D2) ==="
 python3 scripts/sync_harness_manifests.py --check
+npm --prefix packages/npm-cli test
 
 echo "=== 4. Rust Live HTTP + SSE + Embedded UI + Multi-Repo Distribution Tests (Phase 5, P5 & D1-D5) ==="
 cargo test --offline -p codegraph-cli --test phase5_server_tests

@@ -10,6 +10,25 @@ CodeGraph is designed to run **locally and offline**:
 - **Verified Release Downloads**: `install.sh`, `install.ps1`, and the `@y-wenbin/codegraph` npm launcher verify SHA-256 checksums against GitHub Release `.sha256` files before extracting the binary.
 - **Custom Shell Command Guardrail**: `codegraph sync-tickets --provider-cmd` refuses to execute arbitrary commands in untrusted repositories unless you explicitly pass `--allow-custom-cmd` or trust the repo with `codegraph --repo <path> repos trust` (stored locally in `~/.codegraph/trusted_repos.json`).
 
+## Local HTTP Servers
+
+`codegraph serve` (the Explorer), `codegraph daemon` and `codegraph mcp --transport http` listen on `127.0.0.1` unless you pass `--host`. They have no login and use plain HTTP.
+
+| Who asks | Answer |
+| --- | --- |
+| A website, a browser extension or a page without an origin (`Origin: null`) | `403` |
+| A request for a host name that is neither `localhost`, an IP address nor given with `--allow-host` (this stops DNS rebinding) | `403` |
+| A request that does not name exactly one host | `400` |
+| A page from this computer, on any port (`http://localhost:*`, `http://127.0.0.1:*`) | Allowed |
+| Any other program on this computer | Allowed |
+
+**Everything that runs on your computer is trusted.** This is a choice: development servers such as Vite on `localhost:5173`, and tools such as the MCP Inspector, can use the API without any setup. It also means that a web app that you run locally can read the graph and the source code of your indexed projects, and can use the write tools. If you run a web app that you do not trust:
+
+- stop the servers while it runs, or use CodeGraph over stdio, which opens no port
+- start the MCP server with `--read-only`, so that it can't write
+
+To use a server from another computer, put an SSH tunnel, a VPN or a proxy with HTTPS and a login in front. See [Remote access](docs/mcp-reference.md#remote-access). Do not use `--host 0.0.0.0` on a network that you do not trust.
+
 ## Reporting a Vulnerability
 
 Please report security issues privately via GitHub Security Advisories on `https://github.com/y-wenbin/CodeGraph/security/advisories/new`.

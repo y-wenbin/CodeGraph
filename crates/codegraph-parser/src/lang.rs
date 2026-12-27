@@ -21,6 +21,8 @@ pub enum Language {
     Rattle,
 }
 
+pub(crate) const DECIDING_CHARS: usize = 8192;
+
 impl Language {
     pub fn from_path(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?.to_ascii_lowercase();
@@ -43,6 +45,29 @@ impl Language {
             "php" | "phtml" => Some(Self::Php),
             "rt" => Some(Self::Rattle),
             _ => None,
+        }
+    }
+
+    /// Decides by content where an extension has two meanings:
+    /// - `.m` with `@interface`, `#import` and the like is Objective-C, not MATLAB, and is skipped.
+    /// - `.h` with `namespace`, `class`, `template` and the like is C++.
+    ///
+    /// Only the first [`DECIDING_CHARS`] count, so the start of a file gives the same answer as all of it.
+    pub fn from_path_and_content(path: &Path, content: &str) -> Option<Self> {
+        let content = match content.char_indices().nth(DECIDING_CHARS) {
+            Some((end, _)) => &content[..end],
+            None => content,
+        };
+        let base = Self::from_path(path)?;
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        match (base, ext.as_str()) {
+            (Self::Matlab, "m") if looks_like_objective_c(content) => None,
+            (Self::C, "h") if looks_like_cpp_header(content) => Some(Self::Cpp),
+            _ => Some(base),
         }
     }
 
@@ -133,4 +158,39 @@ pub fn is_test_symbol_name(name: &str, in_test_file: bool, has_test_attr: bool) 
         return true;
     }
     in_test_file && (lower.starts_with("should_") || lower.starts_with("it_"))
+}
+
+fn looks_like_objective_c(content: &str) -> bool {
+    content.lines().take(80).any(|line| {
+        let t = line.trim_start();
+        t.starts_with("#import ")
+            || t.starts_with("#import<")
+            || t.starts_with("@interface ")
+            || t.starts_with("@implementation ")
+            || t.starts_with("@protocol ")
+            || t.starts_with("@property")
+            || t.starts_with("@synthesize")
+            || t == "@end"
+            || t.contains("NS_ASSUME_NONNULL")
+    })
+}
+
+fn looks_like_cpp_header(content: &str) -> bool {
+    content.lines().take(120).any(|line| {
+        let t = line.trim_start();
+        if t.starts_with("//") || t.starts_with('*') || t.starts_with("/*") {
+            return false;
+        }
+        t.starts_with("namespace ")
+            || t.starts_with("class ")
+            || t.starts_with("template<")
+            || t.starts_with("template <")
+            || t.starts_with("public:")
+            || t.starts_with("private:")
+            || t.starts_with("protected:")
+            || t.starts_with("virtual ")
+            || t.starts_with("using ")
+            || t.contains("std::")
+            || t.contains("extern \"C\"")
+    })
 }

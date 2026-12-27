@@ -3,7 +3,7 @@ use codegraph_graph::{
     detect_file_cycles, impact_analysis, CoChangeWarning, GraphDiffHealth, ImpactEntry, ProductRef,
 };
 use codegraph_parser::{
-    lang::Language, parse_source_file, resolve::resolve_cross_file_edges_from_refs,
+    decode_source, lang::Language, parse_source_file, resolve::resolve_cross_file_edges_from_refs,
     resolve::parsed_file_to_refs,
 };
 use codegraph_store::{EdgeKind, GraphStore, Node, SnapshotDiff, SnapshotEdgeRecord};
@@ -92,8 +92,12 @@ pub fn list_git_refs(repo_root: &Path) -> Vec<GitRefEntry> {
 }
 
 fn git_rev_parse(repo_root: &Path, git_ref: &str) -> Option<String> {
+    let clean = git_ref.trim();
+    if clean.is_empty() || clean.starts_with('-') {
+        return None;
+    }
     let out = Command::new("git")
-        .args(["rev-parse", "--short", "--verify", git_ref])
+        .args(["rev-parse", "--short", "--verify", "--end-of-options", clean])
         .current_dir(repo_root)
         .output()
         .ok()?;
@@ -105,7 +109,8 @@ fn git_rev_parse(repo_root: &Path, git_ref: &str) -> Option<String> {
 }
 
 fn git_show_file(repo_root: &Path, git_ref: &str, rel_path: &str) -> Option<String> {
-    let spec = format!("{git_ref}:{rel_path}");
+    // `./` is relative to `repo_root`, which can be a folder inside the git repo
+    let spec = format!("{git_ref}:./{rel_path}");
     let out = Command::new("git")
         .args(["show", &spec])
         .current_dir(repo_root)
@@ -114,7 +119,7 @@ fn git_show_file(repo_root: &Path, git_ref: &str, rel_path: &str) -> Option<Stri
     if !out.status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&out.stdout).to_string())
+    decode_source(out.stdout)
 }
 
 /// Computes an exact structural diff (added/removed edges + cycle delta) between a git ref
@@ -129,9 +134,9 @@ pub fn generate_pr_walkthrough(
     };
     let head_sha = git_rev_parse(repo_root, "HEAD").unwrap_or_else(|| "WORKING_TREE".into());
 
-    // Diff base_ref against current working tree (captures both commits since base_ref and uncommitted edits)
+    // Against the working tree, so uncommitted edits count. With `-z`, git leaves file names as they are.
     let diff_out = Command::new("git")
-        .args(["diff", "--name-status", base_ref])
+        .args(["diff", "--relative", "--name-status", "-z", base_ref, "--"])
         .current_dir(repo_root)
         .output()?;
     if !diff_out.status.success() {
@@ -145,22 +150,20 @@ pub fn generate_pr_walkthrough(
     let mut modified_files = Vec::new();
     let mut deleted_files = Vec::new();
 
-    for line in String::from_utf8_lossy(&diff_out.stdout).lines() {
-        let parts: Vec<&str> = line.split('\t').collect();
-        if parts.len() < 2 {
-            continue;
-        }
-        let status = parts[0];
-        let path = parts[parts.len() - 1].replace('\\', "/");
-        if status.starts_with('A') {
-            added_files.push(path);
-        } else if status.starts_with('D') {
-            deleted_files.push(path);
-        } else if status.starts_with('R') && parts.len() >= 3 {
-            deleted_files.push(parts[1].replace('\\', "/"));
-            added_files.push(parts[2].replace('\\', "/"));
-        } else {
-            modified_files.push(path);
+    // `M\0path\0`, and `R100\0old\0new\0` for renames and copies
+    let listing = String::from_utf8_lossy(&diff_out.stdout);
+    let mut fields = listing.split_terminator('\0');
+    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+        let path = path.to_string();
+        match status.as_bytes().first() {
+            Some(b'A') => added_files.push(path),
+            Some(b'D') => deleted_files.push(path),
+            Some(b'R') => {
+                deleted_files.push(path);
+                added_files.extend(fields.next().map(String::from));
+            }
+            Some(b'C') => added_files.extend(fields.next().map(String::from)),
+            _ => modified_files.push(path),
         }
     }
 
@@ -174,8 +177,7 @@ pub fn generate_pr_walkthrough(
     }
     let changed_files: Vec<String> = changed_set.iter().cloned().collect();
 
-    // Build an ephemeral base-ref shadow graph for changed files + unchanged current graph
-    // so we obtain exact edge diff and exact circular dependency delta!
+    // The graph as it was at `base_ref`: old versions of changed files, plus everything unchanged
     let current_nodes = store.list_nodes()?;
     let current_edges = store.list_edges()?;
     let current_refs = store.list_file_refs()?;
@@ -194,10 +196,13 @@ pub fn generate_pr_walkthrough(
         .collect();
 
     for rel in modified_files.iter().chain(deleted_files.iter()) {
-        let Some(lang) = Language::from_path(Path::new(rel)) else {
+        if Language::from_path(Path::new(rel)).is_none() {
+            continue;
+        }
+        let Some(content) = git_show_file(repo_root, base_ref, rel) else {
             continue;
         };
-        let Some(content) = git_show_file(repo_root, base_ref, rel) else {
+        let Some(lang) = Language::from_path_and_content(Path::new(rel), &content) else {
             continue;
         };
         if let Ok(pf) = parse_source_file(rel, lang, &content, 0) {
@@ -213,7 +218,6 @@ pub fn generate_pr_walkthrough(
     base_store.upsert_edges(&base_cross_edges)?;
     let base_cycles = detect_file_cycles(&base_store)?;
 
-    // Compute exact edge diff (ignoring CONTAINS for cleaner structural review)
     let edge_key = |src: &str, dst: &str, kind: &str| {
         (src.to_string(), dst.to_string(), kind.to_string())
     };
@@ -232,7 +236,6 @@ pub fn generate_pr_walkthrough(
         if e.kind == EdgeKind::Contains {
             continue;
         }
-        // Only compare structural code edges (AST/INFERRED/AMBIGUOUS/COMPILER_VERIFIED)
         if !matches!(
             e.kind,
             EdgeKind::Imports
@@ -273,7 +276,6 @@ pub fn generate_pr_walkthrough(
         }
     }
 
-    // Cycle delta
     let base_cycle_set: HashSet<Vec<String>> = base_cycles.iter().cloned().collect();
     let cur_cycle_set: HashSet<Vec<String>> = current_cycles.iter().cloned().collect();
     let new_cycles: Vec<Vec<String>> = current_cycles
@@ -287,7 +289,6 @@ pub fn generate_pr_walkthrough(
         .cloned()
         .collect();
 
-    // Impact analysis on all symbols inside changed/added files
     let touched_symbol_ids: Vec<String> = current_nodes
         .iter()
         .filter(|n| changed_set.contains(&n.file_path))

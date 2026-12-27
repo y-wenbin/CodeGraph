@@ -179,7 +179,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "codegraph-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -187,6 +187,7 @@ dependencies = [
  "codegraph-graph",
  "codegraph-parser",
  "codegraph-store",
+ "indexmap",
  "serde",
  "serde_json",
  "tempfile",
@@ -194,11 +195,12 @@ dependencies = [
 
 [[package]]
 name = "codegraph-graph"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "codegraph-parser",
  "codegraph-store",
+ "rusqlite",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -207,13 +209,14 @@ dependencies = [
 
 [[package]]
 name = "codegraph-parser"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "blake3",
  "codegraph-store",
  "ignore",
  "rayon",
+ "rusqlite",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -238,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "codegraph-store"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "rusqlite",
@@ -428,6 +431,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]

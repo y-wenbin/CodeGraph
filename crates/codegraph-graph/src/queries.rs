@@ -197,7 +197,6 @@ pub fn arch_map(
     let node_by_id: HashMap<&str, &Node> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     let comm_by_id: HashMap<&str, &Community> = communities.iter().map(|c| (c.id.as_str(), c)).collect();
 
-    // Map each node to its target-level community ID
     let mut node_bucket: HashMap<&str, String> = HashMap::new();
     for n in &nodes {
         if let Some(cid) = &n.community_id {
@@ -210,7 +209,7 @@ pub fn arch_map(
         }
     }
 
-    // Find top entry points (routes, functions/classes with low in-degree & positive out-degree) per bucket
+    // Entry points: routes, and functions or classes that call more than they are called
     let mut in_deg: HashMap<&str, usize> = HashMap::new();
     let mut out_deg: HashMap<&str, usize> = HashMap::new();
     for e in &edges {
@@ -259,7 +258,6 @@ pub fn arch_map(
         .collect();
     domain_entries.truncate(20);
 
-    // Inter-domain edge aggregation
     let mut inter_counts: BTreeMap<(String, String), usize> = BTreeMap::new();
     for e in &edges {
         if e.kind == EdgeKind::Contains {
@@ -363,7 +361,7 @@ pub fn context_pack(
     let budget = token_budget.max(150);
     let target = resolve_target_node(store, target_query)?;
 
-    // Collect annotations on target (canonical ID, file, community, or legacy short name)
+    // Older annotations are stored under the short name
     let mut seen_ann = HashSet::new();
     let mut annotations = Vec::new();
     let mut add_anns = |key: &str| -> Result<()> {
@@ -420,7 +418,6 @@ pub fn context_pack(
                 knowledge_cand.push(item);
             }
             EdgeKind::Calls | EdgeKind::Uses | EdgeKind::Imports => {
-                // Deprioritize noisy utility hubs using persisted `is_hub`
                 let priority = if node_is_hub(dst) { 0.2 } else { e.confidence };
                 callees_cand.push((priority, item));
             }
@@ -454,7 +451,6 @@ pub fn context_pack(
     let callers_sorted: Vec<ContextItem> = callers_cand.into_iter().map(|(_, i)| i).collect();
     let callees_sorted: Vec<ContextItem> = callees_cand.into_iter().map(|(_, i)| i).collect();
 
-    // Base token cost of target + annotations
     let mut used_tokens = estimate_tokens(&target.signature)
         + estimate_tokens(&target.docstring)
         + estimate_tokens(&target.summary)
@@ -472,7 +468,6 @@ pub fn context_pack(
     let mut agent_knowledge = Vec::new();
     let mut truncated_items = 0usize;
 
-    // Intent-driven priority order
     enum Bucket {
         Contracts,
         Knowledge,
@@ -579,7 +574,6 @@ pub fn impact_analysis(
         }
     }
 
-    // Also inspect git CO_CHANGES_WITH on all impacted files
     let mut git_warnings = Vec::new();
     let mut seen_pairs = HashSet::new();
     for f in &target_files {
@@ -607,7 +601,6 @@ pub fn impact_analysis(
     let mut affected_files_vec: Vec<String> = affected_files.into_iter().collect();
     affected_files_vec.sort();
 
-    // Dynamically enrich blast radius with impacted UI elements, prototypes, features, and tickets (omitted if absent)
     let mut affected_ui_elements = Vec::new();
     let mut affected_prototypes = Vec::new();
     let mut affected_features = Vec::new();

@@ -408,7 +408,7 @@ button.row:hover .row-note.action { text-decoration: underline; text-underline-o
 .choices [aria-checked="true"] { border-color: var(--action); color: var(--action); font-weight: 640; }
 
 /* ------------------------------------------------------------------- pages */
-.page { position: absolute; inset: 0; overflow: auto; padding: 32px calc(var(--inset, 0px) + 32px) 48px 32px; display: grid; align-content: start; gap: 20px; container-type: inline-size; }
+.page { position: absolute; inset: 0; overflow: auto; padding: 32px calc(var(--inset, 0px) + 32px) 48px 32px; display: grid; grid-auto-rows: max-content; align-content: start; gap: 20px; container-type: inline-size; }
 .page > * { max-width: 1180px; width: 100%; }
 .page > header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px; }
 .header-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

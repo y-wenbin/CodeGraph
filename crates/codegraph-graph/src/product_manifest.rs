@@ -1,9 +1,10 @@
 use anyhow::Result;
 use codegraph_store::{
     unix_now, Edge, EdgeKind, ExternalLink, GraphStore, Node, NodeKind, Provenance,
+    PRODUCT_MANIFEST_PATH,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -74,18 +75,19 @@ pub struct ProductManifestReport {
     pub manifest_edges_added: usize,
 }
 
-/// Evaluates `.codegraph/product.yaml` selectors dynamically against SQLite nodes.
+/// Evaluates `.codegraph/product.yaml` selectors dynamically against SQLite nodes, and removes what the
+/// file no longer mentions.
 pub fn apply_product_manifest(
     repo_root: &Path,
     store: &mut GraphStore,
 ) -> Result<ProductManifestReport> {
-    let manifest_path = repo_root.join(".codegraph/product.yaml");
-    if !manifest_path.is_file() {
-        return Ok(ProductManifestReport::default());
-    }
-
-    let raw = std::fs::read_to_string(&manifest_path)?;
-    let manifest: ProductManifest = serde_yaml::from_str(&raw)?;
+    let manifest_path = repo_root.join(PRODUCT_MANIFEST_PATH);
+    // Empty without a file, so that deleting it removes what it added
+    let manifest = if manifest_path.is_file() {
+        serde_yaml::from_str(&std::fs::read_to_string(&manifest_path)?)?
+    } else {
+        ProductManifest::default()
+    };
     let all_nodes = store.list_nodes()?;
     let now = unix_now();
 
@@ -100,7 +102,7 @@ pub fn apply_product_manifest(
             NodeKind::Feature,
             f.name.clone(),
             format!("feature::{}", f.id),
-            ".codegraph/product.yaml",
+            PRODUCT_MANIFEST_PATH,
             1,
             1,
         );
@@ -112,7 +114,6 @@ pub fn apply_product_manifest(
         .to_string();
         new_nodes.insert(fid.clone(), fnode);
 
-        // Flags
         for fl in &f.flags {
             let fl_id = format!("flag::{fl}");
             new_nodes.entry(fl_id.clone()).or_insert_with(|| {
@@ -121,7 +122,7 @@ pub fn apply_product_manifest(
                     NodeKind::FeatureFlag,
                     fl.clone(),
                     format!("flag::{fl}"),
-                    ".codegraph/product.yaml",
+                    PRODUCT_MANIFEST_PATH,
                     1,
                     1,
                 )
@@ -136,22 +137,19 @@ pub fn apply_product_manifest(
             ));
         }
 
-        // Tickets
         for tk in &f.tickets {
             let tid = format!("ticket::{tk}");
-            if !all_nodes.iter().any(|n| n.id == tid) {
-                new_nodes.entry(tid.clone()).or_insert_with(|| {
-                    Node::new(
-                        tid.clone(),
-                        NodeKind::Ticket,
-                        tk.clone(),
-                        format!("ticket::manifest::{tk}"),
-                        ".codegraph/product.yaml",
-                        1,
-                        1,
-                    )
-                });
-            }
+            new_nodes.entry(tid.clone()).or_insert_with(|| {
+                Node::new(
+                    tid.clone(),
+                    NodeKind::Ticket,
+                    tk.clone(),
+                    format!("ticket::manifest::{tk}"),
+                    PRODUCT_MANIFEST_PATH,
+                    1,
+                    1,
+                )
+            });
             edges.push(Edge::new(
                 fid.clone(),
                 tid,
@@ -162,7 +160,6 @@ pub fn apply_product_manifest(
             ));
         }
 
-        // Design / Prototype links (Figma, Framer, Claude Artifacts, etc.)
         for d in &f.designs {
             let prov = if d.provider.is_empty() {
                 infer_provider_from_url(&d.url)
@@ -181,7 +178,7 @@ pub fn apply_product_manifest(
                     NodeKind::Prototype,
                     d.name.clone(),
                     format!("proto::{prov}::{slug}"),
-                    ".codegraph/product.yaml",
+                    PRODUCT_MANIFEST_PATH,
                     1,
                     1,
                 );
@@ -216,7 +213,6 @@ pub fn apply_product_manifest(
             });
         }
 
-        // Specs / PRDs
         for s in &f.specs {
             let slug: String = s
                 .title
@@ -247,7 +243,7 @@ pub fn apply_product_manifest(
             ));
         }
 
-        // Dynamic selector resolution against live SQLite nodes (drift-resistant!)
+        // Selectors are resolved on every run, so they survive renamed files
         for n in &all_nodes {
             if matches_selectors(n, &f.selectors) {
                 edges.push(Edge::new(
@@ -264,15 +260,43 @@ pub fn apply_product_manifest(
 
     let features_loaded = manifest.features.len();
     let manifest_edges_added = edges.len();
-    let nv: Vec<Node> = new_nodes.into_values().collect();
-    store.upsert_nodes(&nv)?;
+    replace_manifest_nodes(store, &all_nodes, new_nodes, &ext_links)?;
     store.replace_edges_by_provenance(&Provenance::ProductManifest, &edges)?;
-    store.upsert_external_links(&ext_links)?;
 
     Ok(ProductManifestReport {
         features_loaded,
         manifest_edges_added,
     })
+}
+
+fn is_only_in_manifest(n: &Node) -> bool {
+    // Requirements are located at the URL of their spec
+    n.file_path == PRODUCT_MANIFEST_PATH || n.qualified_name.starts_with("req::")
+}
+
+/// Flags, tickets and designs that are known from code or from a sync keep the place found there.
+fn replace_manifest_nodes(
+    store: &mut GraphStore,
+    all_nodes: &[Node],
+    mentioned: HashMap<String, Node>,
+    links: &[ExternalLink],
+) -> Result<()> {
+    let tx = store.conn_mut().transaction()?;
+    tx.execute("DELETE FROM external_links WHERE id LIKE 'ext::manifest::%'", [])?;
+    let gone = all_nodes.iter().filter(|n| is_only_in_manifest(n) && !mentioned.contains_key(&n.id));
+    for n in gone {
+        tx.execute("DELETE FROM edges WHERE src_id = ?1 OR dst_id = ?1", [&n.id])?;
+        tx.execute("DELETE FROM external_links WHERE node_id = ?1", [&n.id])?;
+        tx.execute("DELETE FROM nodes WHERE id = ?1", [&n.id])?;
+    }
+    let known_elsewhere: HashSet<&str> =
+        all_nodes.iter().filter(|n| !is_only_in_manifest(n)).map(|n| n.id.as_str()).collect();
+    let nodes: Vec<Node> =
+        mentioned.into_values().filter(|n| !known_elsewhere.contains(n.id.as_str())).collect();
+    GraphStore::upsert_nodes_in_tx(&tx, &nodes)?;
+    GraphStore::upsert_external_links_in_tx(&tx, links)?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// Appends a UI-created link (symbol -> Feature / Prototype / Ticket) into `.codegraph/product.yaml`.
@@ -284,7 +308,7 @@ pub fn append_product_link(
     ticket_id: Option<&str>,
     design_url: Option<&str>,
 ) -> Result<ProductManifest> {
-    let manifest_path = repo_root.join(".codegraph/product.yaml");
+    let manifest_path = repo_root.join(PRODUCT_MANIFEST_PATH);
     let mut manifest = if manifest_path.is_file() {
         serde_yaml::from_str::<ProductManifest>(&std::fs::read_to_string(&manifest_path)?)?
     } else {

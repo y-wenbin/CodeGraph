@@ -1,17 +1,14 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codegraph",
-  "version": "0.1.1",
-  "description": "Local adaptive codebase and product knowledge graph for AI coding agents and humans. Implemented using SQLite + WAL + FTS5.",
-  "author": "y-wenbin",
+  "version": "0.2.0",
+  "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
+  "author": {
+    "name": "y-wenbin",
+    "url": "https://github.com/y-wenbin"
+  },
+  "homepage": "https://github.com/y-wenbin/CodeGraph",
   "repository": "https://github.com/y-wenbin/CodeGraph",
-  "extensions": {
-    "com.openai": {
-      "mcpServers": {
-        "codegraph": {
-          "command": "codegraph",
-          "args": ["mcp"]
-        }
-      }
-    }
-  }
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["mcp", "code-graph", "codebase", "knowledge-graph", "sqlite"]
 }

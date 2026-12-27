@@ -1,0 +1,11 @@
+{
+  "codegraph": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "npx -y @y-wenbin/codegraph hook session-start || echo {}",
+        "timeout": 120
+      }
+    ]
+  }
+}

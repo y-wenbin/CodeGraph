@@ -1,4 +1,5 @@
 use anyhow::Result;
+use codegraph_parser::design_extract::SYNCED_DESIGNS_PATH;
 use codegraph_store::{
     unix_now, Edge, EdgeKind, ExternalLink, GraphStore, Node, NodeKind, Provenance,
 };
@@ -93,7 +94,7 @@ pub fn sync_design_from_file(store: &mut GraphStore, path: &Path) -> Result<Desi
             nk,
             entry.name.clone(),
             format!("design::{}::{}", entry.provider, entry.id),
-            ".codegraph/design.json",
+            SYNCED_DESIGNS_PATH,
             0,
             0,
         );

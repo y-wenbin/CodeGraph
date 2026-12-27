@@ -90,7 +90,6 @@ pub fn render_offline_html(store: &GraphStore, title: &str) -> Result<String> {
     let erd = data_erd_map(store)?;
     let pmap = product_map(store, None)?;
 
-    // Build module -> domain lookup
     let mut mod_to_dom: HashMap<String, String> = HashMap::new();
     let mut dom_names: HashMap<String, String> = HashMap::new();
     let mut dom_cohesion: HashMap<String, f64> = HashMap::new();
@@ -103,7 +102,6 @@ pub fn render_offline_html(store: &GraphStore, title: &str) -> Result<String> {
         }
     }
 
-    // Compute degree per node index (excluding CONTAINS)
     let mut deg = vec![0usize; fg.nodes.len()];
     for (s, d, k, _) in &fg.edges {
         if k != "CONTAINS" && s != d {
@@ -112,7 +110,7 @@ pub fn render_offline_html(store: &GraphStore, title: &str) -> Result<String> {
         }
     }
 
-    // Select non-file symbols (capped at 1,500 highest-degree symbols so HTML stays lean & fast)
+    // The most connected symbols, so that the page stays small
     let mut kept_indices: Vec<usize> = fg
         .nodes
         .iter()
@@ -126,7 +124,6 @@ pub fn render_offline_html(store: &GraphStore, title: &str) -> Result<String> {
         kept_indices.sort_unstable();
     }
 
-    // Group kept symbols by domain
     let mut by_dom: HashMap<String, Vec<usize>> = HashMap::new();
     for &idx in &kept_indices {
         let n = &fg.nodes[idx];
@@ -142,7 +139,7 @@ pub fn render_offline_html(store: &GraphStore, title: &str) -> Result<String> {
     let mut dom_keys: Vec<String> = by_dom.keys().cloned().collect();
     dom_keys.sort_by(|a, b| by_dom[b].len().cmp(&by_dom[a].len()).then_with(|| a.cmp(b)));
 
-    // Deterministic radial cluster placement for domains + sunflower spiral inside each domain
+    // Domains on a circle, with the symbols of each in a spiral around its centre
     let dom_count = dom_keys.len().max(1);
     let ring_r = if dom_count == 1 { 0.0 } else { 220.0 + (dom_count as f64).sqrt() * 85.0 };
     let mut ir_domains: Vec<IrDomain> = Vec::with_capacity(dom_keys.len());
@@ -172,7 +169,7 @@ pub fn render_offline_html(store: &GraphStore, title: &str) -> Result<String> {
             color_idx: di % 7,
         });
 
-        // Sort members by degree descending so key symbols sit near cluster center
+        // The most connected symbols go in the centre
         let mut sorted_m = members.clone();
         sorted_m.sort_by(|&a, &b| deg[b].cmp(&deg[a]).then_with(|| fg.nodes[a].name.cmp(&fg.nodes[b].name)));
         for (mi, &orig_idx) in sorted_m.iter().enumerate() {
@@ -267,7 +264,7 @@ pub fn render_offline_html(store: &GraphStore, title: &str) -> Result<String> {
             .collect(),
     };
 
-    // Escape `</` so embedded JSON can never prematurely close the `<script>` tag
+    // `</script>` inside the data would end the script
     let json_raw = serde_json::to_string(&payload)?.replace("</", "<\\/");
     let safe_title = escape_html(title);
 

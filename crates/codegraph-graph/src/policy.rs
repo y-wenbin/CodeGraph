@@ -102,7 +102,6 @@ pub fn evaluate_policy(
     let all_nodes = store.list_nodes()?;
     let node_by_id: HashMap<&str, &Node> = all_nodes.iter().map(|n| (n.id.as_str(), n)).collect();
 
-    // 1. Bounded recursive CTE evaluation for every `forbid_paths` rule
     for rule in &cfg.forbid_paths {
         rules_evaluated += 1;
         let depth = rule.max_depth.clamp(1, 12);
@@ -159,7 +158,6 @@ pub fn evaluate_policy(
         }
     }
 
-    // 2. `max_cycles` check
     let cycles = detect_file_cycles(store)?;
     if let Some(max_c) = cfg.max_cycles {
         rules_evaluated += 1;
@@ -179,7 +177,6 @@ pub fn evaluate_policy(
         }
     }
 
-    // 3. `fail_on_design_drift` check
     let drift = compute_design_drift(store)?;
     let stale_count = drift.stale_implementations.len();
     if cfg.fail_on_design_drift {
@@ -197,7 +194,6 @@ pub fn evaluate_policy(
         }
     }
 
-    // 4. `min_e2e_coverage` check
     let cov = feature_coverage(store)?;
     let e2e_ratio = if !cov.features.is_empty() {
         let covered = cov.features.iter().filter(|f| f.e2e_tests > 0).count();

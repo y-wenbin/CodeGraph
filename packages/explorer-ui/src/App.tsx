@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, setActiveRepo } from "./api";
+import { api, getActiveRepo, HttpError, setActiveRepo } from "./api";
 import { Empty, Problem } from "./components/bits";
 import { Finder, pushRecent } from "./components/Finder";
 import { Owl } from "./brand/Owl";
@@ -47,8 +47,18 @@ export const App: React.FC = () => {
   }, []);
 
   const refresh = useCallback(async () => {
+    const load = () => Promise.all([api.graph(), api.stats(), api.capabilities(), api.repos()]);
     try {
-      const [g, s, c, r] = await Promise.all([api.graph(), api.stats(), api.capabilities(), api.repos()]);
+      const [g, s, c, r] = await load().catch((e: unknown) => {
+        // A bookmarked or open project can be deleted; the server's own project is still there.
+        if (!getActiveRepo() || !(e instanceof HttpError) || e.status !== 404) throw e;
+        setActiveRepo(null);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("repo");
+        window.history.replaceState(null, "", url);
+        toast("That project is no longer indexed", "bad");
+        return load();
+      });
       setModel(buildModel(g));
       setStats(s);
       setCaps(c);
@@ -58,7 +68,7 @@ export const App: React.FC = () => {
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     void refresh();

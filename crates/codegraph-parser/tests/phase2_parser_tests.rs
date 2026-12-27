@@ -82,7 +82,7 @@ fn phase2_backtest_self_dogfood_codegraph_rust_workspace() {
 
 #[test]
 fn phase2_backtest_explorer_ui_and_git_commit_replay() {
-    // 1. Real-world TypeScript/React codebase dogfood backtest on packages/explorer-ui/src
+    // Real-world TypeScript/React codebase dogfood backtest on packages/explorer-ui/src
     let ui_src = workspace_root().join("packages/explorer-ui/src");
     let dir = tempdir().unwrap();
     let mut store = GraphStore::open(&dir.path().join("ui_self.db")).unwrap();
@@ -100,7 +100,7 @@ fn phase2_backtest_explorer_ui_and_git_commit_replay() {
         "expected layoutSemanticSlice in explorer-ui/src"
     );
 
-    // 2. Historical git commit replay backtest for CO_CHANGES_WITH + graph_diff
+    // Historical git commit replay backtest for CO_CHANGES_WITH + graph_diff
     let repo_dir = tempdir().unwrap();
     let rp = repo_dir.path();
     run_git(rp, &["init"]);
@@ -323,7 +323,7 @@ fn phase2_forward_extended_six_languages_swift_matlab_ruby_kotlin_php_rattle() {
     let dir = tempdir().unwrap();
     let root = dir.path();
 
-    // 1. Swift (protocol, struct, class implementing protocol, function, test)
+    // Swift (protocol, struct, class implementing protocol, function, test)
     std::fs::create_dir_all(root.join("swift")).unwrap();
     std::fs::write(
         root.join("swift/Pricer.swift"),
@@ -357,7 +357,7 @@ func testSwiftPricing() {
     )
     .unwrap();
 
-    // 2. MATLAB (classdef with superclass, methods, standalone function, call)
+    // MATLAB (classdef with superclass, methods, standalone function, call)
     std::fs::create_dir_all(root.join("matlab")).unwrap();
     std::fs::write(
         root.join("matlab/BaseFilter.m"),
@@ -385,7 +385,7 @@ end
     )
     .unwrap();
 
-    // 3. Ruby (module, class inheritance, include mixin, require_relative, call, spec)
+    // Ruby (module, class inheritance, include mixin, require_relative, call, spec)
     std::fs::create_dir_all(root.join("ruby")).unwrap();
     std::fs::write(
         root.join("ruby/auditable.rb"),
@@ -430,7 +430,7 @@ end
     )
     .unwrap();
 
-    // 4. Kotlin (interface, class implementing interface, method, call, test)
+    // Kotlin (interface, class implementing interface, method, call, test)
     std::fs::create_dir_all(root.join("kotlin")).unwrap();
     std::fs::write(
         root.join("kotlin/Notifier.kt"),
@@ -479,7 +479,7 @@ class AlertServiceTest {
     )
     .unwrap();
 
-    // 5. PHP (namespace, interface, trait, class extending & implementing, method calls, test)
+    // PHP (namespace, interface, trait, class extending & implementing, method calls, test)
     std::fs::create_dir_all(root.join("php")).unwrap();
     std::fs::write(
         root.join("php/Gateway.php"),
@@ -518,7 +518,7 @@ class GatewayTest {
     )
     .unwrap();
 
-    // 6. Rattle (`.rt` — dependently typed Rust-styled language with requires/ensures/ghost)
+    // Rattle (`.rt` — dependently typed Rust-styled language with requires/ensures/ghost)
     std::fs::create_dir_all(root.join("rattle")).unwrap();
     std::fs::write(
         root.join("rattle/block.rt"),

@@ -19,6 +19,7 @@ codegraph-parser = { path = "../codegraph-parser" }
 codegraph-store = { path = "../codegraph-store" }
 serde.workspace = true
 serde_json.workspace = true
+indexmap.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

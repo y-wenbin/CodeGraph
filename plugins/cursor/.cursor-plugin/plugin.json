@@ -1,0 +1,13 @@
+{
+  "name": "codegraph",
+  "version": "0.2.0",
+  "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
+  "homepage": "https://github.com/y-wenbin/CodeGraph",
+  "repository": "https://github.com/y-wenbin/CodeGraph",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["mcp", "code-graph", "codebase", "knowledge-graph", "sqlite"],
+  "author": {
+    "name": "y-wenbin"
+  },
+  "logo": "assets/logo.svg"
+}

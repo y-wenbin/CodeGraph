@@ -1,0 +1,16 @@
+{
+  "name": "y-wenbin-codegraph",
+  "owner": {
+    "name": "y-wenbin"
+  },
+  "metadata": {
+    "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools."
+  },
+  "plugins": [
+    {
+      "name": "codegraph",
+      "source": "plugins/cursor",
+      "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools."
+    }
+  ]
+}
