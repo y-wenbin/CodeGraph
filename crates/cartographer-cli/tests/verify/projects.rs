@@ -48,8 +48,8 @@ fn every_entry_point_uses_the_enclosing_repo() {
 #[test]
 fn a_leftover_database_does_not_split_a_repo_but_settings_do() {
     let dir = tempdir().unwrap();
-    let mono = dir.path().canonicalize().unwrap().join("mono");
-    let web = mono.join("packages/web");
+    let mono = canonical(dir.path()).join("mono");
+    let web = mono.join("packages").join("web");
     write(&web, ".cartographer/graph.db", "");
     write(&web, "src/a.ts", "");
     git(&mono, &["init", "-q"]);

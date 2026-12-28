@@ -203,7 +203,7 @@ fn migrate_renames_a_project_and_says_what_it_did() {
     let excluded = fs::read_to_string(exclude_file(&root)).unwrap();
     assert!(excluded.ends_with("\n# mine\n.codegraph/graph.db*\n.codegraph-notes\n# The Cartographer local SQLite WAL database\n.cartographer/graph.db*\n"), "{excluded}");
     assert_eq!(excluded.matches("\n.codegraph/graph.db*\n").count(), 1, "only the line of somebody else is left: {excluded}");
-    let database = root.join(".cartographer/graph.db");
+    let database = root.join(".cartographer").join("graph.db");
     assert_eq!(registry(&device)["db_path"], database.to_str().unwrap());
 
     assert_eq!(migrate(&device, &root), nothing_to_migrate());
@@ -257,7 +257,7 @@ fn a_folder_that_was_renamed_by_hand_is_right_after_the_next_index() {
     let values = stored(&root.join(".codegraph/graph.db"));
     fs::rename(root.join(".codegraph"), root.join(".cartographer")).unwrap();
     ok(&device, &root, &["index"]);
-    let database = root.join(".cartographer/graph.db");
+    let database = root.join(".cartographer").join("graph.db");
     assert_stored(&database, &under_the_new_name(&values));
     assert_eq!(registry(&device)["db_path"], database.to_str().unwrap());
 
@@ -311,7 +311,7 @@ impl Drop for Running {
 fn migrate_refuses_while_somebody_uses_the_project() {
     let device = Device::new();
     let root = demo(&device, ".codegraph");
-    let database = root.join(".codegraph/graph.db");
+    let database = root.join(".codegraph").join("graph.db");
     let values = stored(&database);
     let in_use = format!(
         "Error: {} is in use, by a coding tool or by `the-cartographer serve`. Nothing was changed. Close it, and run this again.\n",
