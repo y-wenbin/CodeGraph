@@ -11,17 +11,14 @@
   <a href="LICENSE-MIT"><img alt="License: MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-2a49c9"></a>
 </p>
 
-<table width="100%">
-  <tr>
-    <th width="10%" align="center">🌐</th>
-    <th width="30%" align="center"><strong>English</strong></th>
-    <th width="30%" align="center"><a href="README_ZH.md">简体中文</a></th>
-    <th width="30%" align="center"><a href="README_JA.md">日本語</a></th>
-  </tr>
-</table>
 
-<p align="center">
-  <strong>Jump to:</strong>
+<p align="left">
+  <strong>🌐 Language:</strong>
+  <a><strong>English</strong></a></a> ·
+  <a href="README_ZH.md">简体中文</a> ·
+  <a href="README_JA.md">日本語</a>
+  <br>
+  <strong>📖 Jump to:</strong>
   <a href="#demo">Demo</a> ·
   <a href="#summary">Summary</a> ·
   <a href="#quick-start">Quick Start</a> ·
@@ -29,7 +26,7 @@
   <a href="#how-it-works">How It Works</a> ·
   <a href="#license">License</a>
   <br>
-  <strong>Docs:</strong>
+  <strong>📚 Docs:</strong>
   <a href="docs/quickstart.md">Quickstart</a> ·
   <a href="docs/explorer.md">Explorer</a> ·
   <a href="docs/cli-reference.md">CLI</a> ·
