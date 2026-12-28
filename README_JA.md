@@ -1,408 +1,362 @@
 <p align="center">
-  <img src="docs/assets/images/the-cartographer-banner-ja.png" alt="The Cartographer：無料・システム非依存・ローカル完結の知識グラフを、あなたとエージェントに" width="100%">
+  <img src="docs/assets/images/the-cartographer-banner-ja.png" alt="The Cartographer：あなたと AI エージェントのための、無料・ツール非依存・ローカル完結のナレッジグラフ" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/y-wenbin/the-cartographer/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/y-wenbin/the-cartographer?style=flat&color=2a49c9"></a>
   <a href="https://github.com/y-wenbin/the-cartographer/releases"><img alt="バージョン" src="https://img.shields.io/github/v/release/y-wenbin/the-cartographer?style=flat&color=2a49c9&label=version"></a>
   <a href="https://www.npmjs.com/package/@y-wenbin/the-cartographer"><img alt="npm インストール数" src="https://img.shields.io/npm/dt/%40y-wenbin%2Fthe-cartographer?style=flat&color=2a49c9&label=installs"></a>
-  <img alt="MCP ツール 19 種" src="https://img.shields.io/badge/MCP%20tools-19-2a49c9">
-  <img alt="16 言語" src="https://img.shields.io/badge/languages-16-2a49c9">
-  <a href="LICENSE-MIT"><img alt="ライセンス：MIT または Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-2a49c9"></a>
+  <img alt="19 個の MCP ツール" src="https://img.shields.io/badge/MCP%20tools-19-2a49c9">
+  <img alt="16 言語対応" src="https://img.shields.io/badge/languages-16-2a49c9">
+  <a href="LICENSE-MIT"><img alt="ライセンス: MIT または Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-2a49c9"></a>
 </p>
 
-**表示中の言語：**
-
-<table>
-  <tr>
-    <th width="150" align="center">🌐</th>
-    <th width="350" align="center"><a href="README.md">English</a></th>
-    <th width="350" align="center"><a href="README_ZH.md">简体中文</a></th>
-    <th width="350" align="center"><strong>日本語</strong></th>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="docs/assets/images/the-cartographer-cover.png" alt="ダークテーマとライトテーマで Ring・Web・Impact ビューを表示する Explorer" width="100%">
+<p align="left">
+  <strong>🌐 言語：</strong>
+  <a href="README.md">English</a> ·
+  <a href="README_ZH.md">简体中文</a> ·
+  <br>
+  <strong>📖 目次：</strong>
+  <a href="#デモ">デモ</a> ·
+  <a href="#概要">概要</a> ·
+  <a href="#クイックスタート">クイックスタート</a> ·
+  <a href="#ユースケース">ユースケース</a> ·
+  <a href="#仕組み">仕組み</a> ·
+  <a href="#ライセンス">ライセンス</a>
+  <br>
+  <strong>📚 ドキュメント：</strong>
+  <a href="docs/quickstart_JA.md">クイックスタート</a> ·
+  <a href="docs/explorer.md">Explorer</a> ·
+  <a href="docs/cli-reference.md">CLI</a> ·
+  <a href="docs/mcp-reference.md">MCP ツール</a> ·
+  <a href="docs/configuration.md">設定</a> ·
+  <a href="docs/troubleshooting.md">トラブルシューティング</a>
 </p>
 
-**目次**
-
-<table>
-  <tr>
-    <th width="200" align="center">このページの目次</th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-  </tr>
-  <tr>
-    <td align="center"><a href="#概要">概要</a></td>
-    <td align="center"><a href="#デモ">デモ</a></td>
-    <td align="center"><a href="#クイックスタート">クイックスタート</a></td>
-    <td align="center"><a href="#ユースケース">ユースケース</a></td>
-    <td align="center"><a href="#仕組み">仕組み</a></td>
-    <td align="center"><a href="#ライセンス">ライセンス</a></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>主要リンク</strong></td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center"></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/configuration.md">設定</a></td>
-    <td align="center"><a href="docs/explorer.md">Explorer</a></td>
-    <td align="center"><a href="docs/cli-reference.md">CLI</a></td>
-    <td align="center"><a href="docs/mcp-reference.md">MCP ツール</a></td>
-    <td align="center"><a href="docs/troubleshooting.md">トラブルシューティング</a></td>
-    <td align="center"><a href="docs/quickstart_JA.md">クイックスタート</a></td>
-  </tr>
-</table>
-
----
-
-# 概要
-
-**The Cartographer は、あなたとエージェントのための、無料・システム非依存・ローカル完結の知識グラフです。**
-
-プロダクトをつくることは、コードベースだけを理解することではありません。チケット管理ツールやデザイン、プロトタイプ、設計上の判断といった外部システムの文脈もあわせて捉える必要があります。
-
-こうしたプロダクトの文脈をコードと結びつけることで、開発者も AI コーディングエージェントも「このコードがどの機能につながり、何に依存し、変更すると何が壊れうるか」を編集前に正確に把握できるようになります。
-
-The Cartographer はリポジトリを一度読み取って地図を描き、それをローカルの SQLite グラフとして常に最新に保ちます。
-
-## The Cartographer の特徴
-
-**無料。** The Cartographer は MIT または Apache-2.0 ライセンスのオープンソースで、アカウント登録も要りません。
-
-**システム非依存。** 特定の開発スタックを押しつけるのではなく、いま使っているプロダクト開発の仕組みに寄り添うことを目指しています。16 言語に対応し、Claude Code、Google Antigravity、Codex CLI、Cursor、OpenCode、DeepSeek Harness など、MCP やシェルが使える好みの AI ハーネスに組み込めます。
-
-チケット管理やデザインツールを使ってプロダクトを開発している場合、The Cartographer は機能の端から端までをつなげます。
-
-```text
-チケット → 機能 → デザイン → ボタン → ハンドラー → ルート → サービス → テーブル／イベント → E2E テスト
-```
-
-コードだけを扱うリポジトリなら、上記の外側の層は出さず、純粋なコードのグラフだけを構築します。
-
-**ローカル完結。** 単一のネイティブバイナリとローカル SQLite データベースだけで動き、クラウドサービスもテレメトリもありません。作業内容はすべて手元に残ります。
-
-**あなたとエージェントのために。** エージェント、人、CI が同じグラフを参照します。AI エージェントは MCP（stdio / HTTP 対応、全 19 ツール）で質問し、1 回につき最大 24,000 文字の簡潔な JSON を受け取り、人はバイナリ内蔵の Explorer で全体を視覚的に探索し、CI は `the-cartographer check` でマージ前にルール違反を検知します。
-
-**どのリンクも、どれだけ確かかを示します。** 構文木、フレームワークのルール、git 履歴、プロダクト定義、エージェントのメモのうち、どこから来たかを記録します。呼び出しのリンクが「確実」になるのは、その場所で名前が何を指すかをソースコードから読み取れる場合だけです。根拠が弱ければ推測と明記するか、つながずに理由を付けて未解決として数えます。
-
-**答えは、足りないものも伝えます。** 質問した名前をどう見つけたか、結果が途中で切れていないか、その理由は何か、きちんと読めなかったファイルはどれかを示します。返すのは事実と件数です。変更しても安全かどうかは、あなたが判断します。
-
-<table>
-  <tr>
-    <th width="260" align="center">開発者からのメッセージ</th>
-    <th width="940" align="left"></th>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/assets/images/creator-avatar.png" alt="y-wenbin" width="84"><br><a href="https://github.com/y-wenbin">y-wenbin</a></td>
-    <td><em>「The Cartographer はもともと自分用のツールとして作り始めましたが、やがてオープンソースとして公開することに決めました。皆さんのプロダクト開発が少しでも快適になり、役に立てば嬉しく思います。The Cartographer は <a href="https://github.com/Graphify-Labs/graphify">Graphify</a> や <a href="https://github.com/tt-a1i/archify">Archify</a> といった GitHub プロジェクトからインスピレーションを得ていますが、実装やアプローチは異なります。ぜひそれぞれのリポジトリも訪れて、ご自身の用途に最も合うものを比べてみてください。私自身まだプロダクトづくりを学んでいる途中ですので、The Cartographer をより良くするための建設的なフィードバックを心から歓迎します！」</em></td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <th width="260" align="center">シロフクロウ</th>
-    <td width="940" align="left">イヌイットの伝統では、シロフクロウ（<em>ukpik</em>）は道案内役、そして知恵の守り手としてよく語られます。このツールも、そんな存在であってほしいと願っています。あなたとエージェントのそばに静かにいて、全体を見渡し、道を見つける手助けをする存在です。</td>
-  </tr>
-  <tr>
-    <th width="260" align="center">名前について</th>
-    <td width="940" align="left">Cartographer は、地図を描く人のことです。このプロジェクトが最初からしてきたのも、同じことでした。コードベースと、そのまわりにあるプロダクト、デザイン、チケットを、人もエージェントも読める 1 枚の地図にすることです。地図が代わりに歩いてくれるわけではありません。いまどこにいるのか、何と何がつながっているのか、どこかを動かすと何に響くのかを示してくれます。</td>
-  </tr>
-</table>
+<br>
 
 ---
 
 # デモ
 
-<p align="center">
-  <a href="docs/assets/video/the-cartographer-walkthrough-ja.mp4">
-    <img src="docs/assets/gifs/impact.gif" alt="Explorer でシンボルを検索して選択し、Impact を開くと、影響を受けるシンボルと実行すべきテストが表示される様子" width="100%">
-  </a>
-</p>
+https://github.com/user-attachments/assets/8d01af56-5afd-419c-ac7c-a5ee01ed1927
 
-<p align="center"><a href="docs/assets/video/the-cartographer-walkthrough-ja.mp4">ウォークスルー動画を見る（78 秒、日本語字幕、音声なし）</a></p>
+<p align="center"><a href="docs/assets/video/the-cartographer-walkthrough-ja.mp4">日本語字幕付きのフルデモ動画を見る</a></p>
 
-## 自分で探索してみる
+<br>
 
-Explorer は `the-cartographer` バイナリに組み込まれているため、追加インストールは不要です。最初に開くのは Start ページです。「この機能は何をするか」「ここを変えると何が壊れるか」「このブランチで何が変わったか」の 3 つから選ぶと、答えの出るビューに移ります。
+---
 
-Flow、Impact、Changes の先頭には、1 文の結論が出ます。サンプルアプリの Pay Now ボタンなら、Flow の結論はこうです。*「Pay Now reaches 3 functions across 2 packages, requests POST /api/orders, writes to orders, reads inventory and publishes order.created.」*（2 つのパッケージにある 3 つの関数を通り、`POST /api/orders` を呼び、`orders` に書き込み、`inventory` を読み、`order.created` を発行する）
+# 概要
 
-マップにはすべてのシンボルが描かれ、3 つのレイアウトを切り替えられます。**Ring** は依存関係、**Web** はまとまり、**Tree** は土台と階層を示します。
+**The Cartographer は、あなたと AI コーディングエージェントのための、無料・ツール非依存・ローカル完結のナレッジグラフです。**
 
-<p align="center"><img src="docs/assets/gifs/map.gif" alt="Ring・Web・Tree の 3 つのレイアウト間を滑らかに切り替えるマップ" width="100%"></p>
+プロダクト開発はコードを読むだけでは終わりません。チケット、デザイン、プロトタイプ、設計判断といった外部の文脈がバラバラのままだと、人間も AI エージェントも「どこがどう繋がっているのか」「ここを変えたら何が壊れるのか」を推測に頼ることになります。
 
-<table>
+The Cartographer はリポジトリを一度読み込むだけで全体の地図を描き、ローカルの SQLite グラフで常に最新に保ちます。
+
+<br>
+
+## 他のツールとの 3 つの違い
+
+1. **単なるコード検索ではなく、プロダクトからコードまで一気通貫**
+   多くのツールはシンボルやインポート止まりです。デザインツールやチケット管理と連携すれば、機能の縦断スライスを 1 つのグラフに結びます。
+   ```text
+   チケット → 機能 → デザイン → ボタン → ハンドラ → ルート → サービス → テーブル／イベント → E2E テスト
+   ```
+   純粋なコードベースだけで使う場合は、追加設定なしでそれらの層を自動的に省きます。
+
+2. **確信度と省いた情報を徹底的に正直に伝える**
+   すべてのリンクに出典（構文木・フレームワーク規約・Git 履歴・プロダクト定義・エージェントメモ）を記録します。ソースコードが明確に裏付ける呼び出しのみ*確実*とし、それ以外は推測ラベルを付けるか理由付きで未解決として集計。切り詰めや読み取れなかったファイルも隠さず伝えます。
+
+3. **完全ローカル・無料・人とエージェントの両方に最適化**
+   単一のネイティブバイナリとローカル SQLite ファイルだけで完結（クラウド不要・テレメトリなし、MIT / Apache-2.0）。16 言語と主要 AI ツールに対応し、MCP（19 ツール、最大 24,000 文字）・内蔵 Explorer・CI 門番 `the-cartographer check` がすべて同じグラフを共有します。
+
+<br>
+
+---
+
+## 作者より
+
+<table width="100%">
   <tr>
-    <th width="260" align="left">ビュー</th>
-    <th width="940" align="left">答えられる質問</th>
-  </tr>
-  <tr>
-    <td><strong>Start</strong></td>
-    <td>何を知りたいか？</td>
-  </tr>
-  <tr>
-    <td><strong>Map</strong></td>
-    <td>このコードベースはどう組み立てられているか？</td>
-  </tr>
-  <tr>
-    <td><strong>Data</strong></td>
-    <td>各テーブルやイベントを読み書きしているのは何か？</td>
-  </tr>
-  <tr>
-    <td><strong>Product</strong></td>
-    <td>すべての機能にデザイン・実装・テストがそろっているか？</td>
-  </tr>
-  <tr>
-    <td><strong>Health</strong></td>
-    <td>壊れやすい箇所はどこか？</td>
-  </tr>
-  <tr>
-    <td><strong>Changes</strong></td>
-    <td>この作業で構造はどう変わったか？</td>
-  </tr>
-  <tr>
-    <td><strong>Links</strong></td>
-    <td>このシンボルと直接つながっているのは何か？</td>
-  </tr>
-  <tr>
-    <td><strong>Flow</strong></td>
-    <td>実行すると順番に何が起きるか？</td>
-  </tr>
-  <tr>
-    <td><strong>Impact</strong></td>
-    <td>ここを変えると何が影響を受けるか？</td>
+    <td width="22%" align="center"><img src="docs/assets/images/creator-avatar.png" alt="y-wenbin" width="84"><br><a href="https://github.com/y-wenbin">y-wenbin</a></td>
+    <td width="78%" align="left"><em>「The Cartographer はもともと自分用のツールとして作り始めましたが、皆さんのプロダクト開発にも役立てばと思いオープンソースにしました。<a href="https://github.com/Graphify-Labs/graphify">Graphify</a> や <a href="https://github.com/tt-a1i/archify">Archify</a> から着想を得つつも独自のアプローチをとっているので、ぜひそれぞれのリポジトリも見て、ご自身の用途に合うものを比べてみてください。私自身まだプロダクトづくりを学んでいる途中ですので、建設的なフィードバックをいつでも歓迎します！」</em></td>
   </tr>
 </table>
+
+<br>
+
+### 名前とマスコットに込めた思い
+
+- **シロフクロウ（*ukpik*）：** イヌイットの伝承で、シロフクロウは静かな案内人であり知恵の守り手とされています。あなたとエージェントのそばに静かに佇み、全体を見渡して道筋を示す——そんな存在でありたいと思っています。
+- **The Cartographer（地図製作者）：** 地図製作者は地図を描きます。地図はあなたの代わりに旅をしてくれるわけではありませんが、現在地や繋がり、そして何かを動かしたときにどこへ影響が出るのかを教えてくれます。
+
+<br>
+
+---
+
+## 対応言語（16 言語）
+
+<table width="100%">
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="TypeScript" src="https://github.com/user-attachments/assets/4389b910-0ff5-47ee-874d-2b52ef0ee5f2" /><br><strong>TypeScript</strong><br><sub><code>.ts</code> <code>.tsx</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="JavaScript" src="https://github.com/user-attachments/assets/1ddbbb22-6fac-4772-b005-73c6378511e6" /><br><strong>JavaScript</strong><br><sub><code>.js</code> <code>.jsx</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Java" src="https://github.com/user-attachments/assets/1851a1e8-c6ff-400b-a20e-ac6d4797dbfc" /><br><strong>Java</strong><br><sub><code>.java</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Python" src="https://github.com/user-attachments/assets/4688d7fc-a5b3-4c75-9d9c-2c7e5971b66b" /><br><strong>Python</strong><br><sub><code>.py</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Go" src="https://github.com/user-attachments/assets/e780653e-3e7c-43fd-b9d0-59aaff1615f3" /><br><strong>Go</strong><br><sub><code>.go</code></sub></td>
+  </tr>
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="Rust" src="https://github.com/user-attachments/assets/76cb2552-052a-4ea5-ae32-0ab7f5ac1809" /><br><strong>Rust</strong><br><sub><code>.rs</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="R" src="https://github.com/user-attachments/assets/7a205700-f692-4666-8d93-c090c1be6ad0" /><br><strong>R</strong><br><sub><code>.r</code> <code>.R</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="C++" src="https://github.com/user-attachments/assets/6f8449f9-3202-41df-8a2d-cbdc8b87d723" /><br><strong>C++</strong><br><sub><code>.cpp</code> <code>.hpp</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="C" src="https://github.com/user-attachments/assets/547c0ba3-2005-4276-8127-b560d4b7cf17" /><br><strong>C</strong><br><sub><code>.c</code> <code>.h</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="C#" src="https://github.com/user-attachments/assets/c9c7274f-6340-4d9f-a72c-ffa419f93fdb" /><br><strong>C#</strong><br><sub><code>.cs</code></sub></td>
+  </tr>
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="Swift" src="https://github.com/user-attachments/assets/0be191cd-0e0b-45a7-9b51-c9cb27a35478" /><br><strong>Swift</strong><br><sub><code>.swift</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="MATLAB" src="https://github.com/user-attachments/assets/4aac14f7-0448-419d-8e79-1890382efee1" /><br><strong>MATLAB</strong><br><sub><code>.m</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Ruby" src="https://github.com/user-attachments/assets/4514ab42-13a7-4d13-a52e-dfe5bc68517a" /><br><strong>Ruby</strong><br><sub><code>.rb</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Kotlin" src="https://github.com/user-attachments/assets/07a13790-e7cb-47b8-9020-f035d80c2b77" /><br><strong>Kotlin</strong><br><sub><code>.kt</code> <code>.kts</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="PHP" src="https://github.com/user-attachments/assets/a38c80d0-e9b7-4d23-ab4f-f9ce63b85763" /><br><strong>PHP</strong><br><sub><code>.php</code></sub></td>
+  </tr>
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="Rattle" src="https://github.com/user-attachments/assets/f9d84b7a-d87b-446c-bf8a-972574bcb3ec" /><br><strong>Rattle</strong><br><sub><code>.rt</code></sub></td>
+    <td width="20%"></td>
+    <td width="20%"></td>
+    <td width="20%"></td>
+    <td width="20%"></td>
+  </tr>
+</table>
+
+<br>
+
+---
+
+## Explorer で視覚的に探索する
+
+Explorer は `the-cartographer` バイナリに内蔵されているため、追加インストールは不要です。起動すると Start 画面に 3 つの問い（*この機能は何をしている？*、*ここを変えると何が壊れる？*、*このブランチで何が変わった？*）が並び、そのまま目的のビューへ移動できます。
+
+**Flow**・**Impact**・**Changes** は冒頭に一文の要約を表示します。サンプルアプリの *Pay Now* ボタンなら、Flow は次のように答えます：*「Pay Now は 2 パッケージ・3 関数を経由し、POST /api/orders を呼び出し、orders に書き込み、inventory を読み取り、order.created を発行します。」*
+
+**Map** では全シンボルを **Ring**（依存関係）、**Web**（まとまり）、**Tree**（階層）の 3 レイアウトで切り替えられます。
+
+<br>
+
+<p align="center"><img src="docs/assets/gifs/map.gif" alt="Ring・Web・Tree の 3 レイアウトを滑らかに切り替える Explorer マップ" width="100%"></p>
+
+<br>
+
+<table width="100%">
+  <tr>
+    <th width="22%" align="left">ビュー</th>
+    <th width="78%" align="left">答えてくれる問い</th>
+  </tr>
+  <tr><td><strong>Start</strong></td><td>何を知りたいですか？</td></tr>
+  <tr><td><strong>Map</strong></td><td>コードベース全体はどう構成されている？</td></tr>
+  <tr><td><strong>Data</strong></td><td>各テーブルやイベントを誰が読み書きしている？</td></tr>
+  <tr><td><strong>Product</strong></td><td>各機能にデザイン・実装・テストが揃っている？</td></tr>
+  <tr><td><strong>Health</strong></td><td>コードベースのどこが脆い？</td></tr>
+  <tr><td><strong>Changes</strong></td><td>このブランチの変更は構造にどう影響した？</td></tr>
+  <tr><td><strong>Links</strong></td><td>このシンボルに直接繋がっているものは？</td></tr>
+  <tr><td><strong>Flow</strong></td><td>ステップごとに何が実行される？</td></tr>
+  <tr><td><strong>Impact</strong></td><td>ここを変更すると何が壊れうる？</td></tr>
+</table>
+
+<br>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/explorer-ring-dark.png">
-    <img src="docs/assets/images/explorer-ring-light.png" alt="全シンボルとファイル間の依存関係を示す Explorer の Ring レイアウト" width="100%">
+    <img src="docs/assets/images/explorer-ring-light.png" alt="全シンボルとファイル間依存を表示する Explorer Ring レイアウト" width="100%">
   </picture>
 </p>
 
-各ビューの説明とショートカット一覧は [Explorer ガイド](docs/explorer.md)（英語）をご覧ください。
+全ビューの解説とキーボードショートカットは [Explorer ガイド](docs/explorer.md) をご覧ください。
+
+<br>
 
 ---
 
 # クイックスタート
 
-**CodeGraph をお使いでしたか？** 同じプロジェクトの名前が変わったもので、これまでの設定はそのまま使えます。変わった点は [CodeGraph からの移行](docs/migrating-from-codegraph.md)（英語）にまとめています。
+> **CodeGraph から移行される方へ：** 同じプロジェクトの名称変更版です。既存の設定はそのまま動作します。変更点は [CodeGraph からの移行ガイド](docs/migrating-from-codegraph.md) をご覧ください。
 
-### コーディングエージェントに追加する
+<br>
 
-ワンクリックで追加できます。事前のインストールは不要です（Node.js 18 以降が必要）。
+### AI コーディングエージェントに追加する
 
-<a href="https://cursor.com/en/install-mcp?name=the-cartographer&amp;config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB5LXdlbmJpbi90aGUtY2FydG9ncmFwaGVyQGxhdGVzdCIsIm1jcCJdfQ=="><img alt="The Cartographer を Cursor に追加" src="https://cursor.com/deeplink/mcp-install-dark.svg" height="28"></a>
-<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522the-cartographer%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540y-wenbin%252Fthe-cartographer%2540latest%2522%252C%2522mcp%2522%255D%257D"><img alt="The Cartographer を VS Code にインストール" src="https://img.shields.io/badge/VS%20Code-Install%20The%20Cartographer-2a49c9?style=for-the-badge" height="28"></a>
+ワンクリックで導入可能（事前インストール不要・Node.js 18 以上が必要）：
 
-または、次のプロンプトをエージェントに貼り付けてください。
+<a href="https://cursor.com/en/install-mcp?name=the-cartographer&amp;config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB5LXdlbmJpbi90aGUtY2FydG9ncmFwaGVyQGxhdGVzdCIsIm1jcCJdfQ=="><img alt="Cursor に追加" src="https://cursor.com/deeplink/mcp-install-dark.svg" height="28"></a>
+<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522the-cartographer%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540y-wenbin%252Fthe-cartographer%2540latest%2522%252C%2522mcp%2522%255D%257D"><img alt="VS Code にインストール" src="https://img.shields.io/badge/VS%20Code-Install%20The%20Cartographer-2a49c9?style=for-the-badge" height="28"></a>
+
+または、以下のプロンプトをエージェントのチャットに貼り付けてください：
 
 ```text
-The Cartographer をインストールしてください。実行するコマンド：npx -y @y-wenbin/the-cartographer setup --harness auto --scope global
-変更したファイルを教えてください。変更されなかったファイルがあれば、表示された設定例を見せて、編集する前に私に確認してください。
-最後に、The Cartographer を読み込むためにエージェントを再起動するよう知らせてください。
+The Cartographer をインストールしてください。次のコマンドを実行します：npx -y @y-wenbin/the-cartographer setup --harness auto --scope global
+変更したファイルを教えてください。自動編集されなかったファイルがあれば出力された設定スニペットを見せ、編集前に確認してください。
+最後に、The Cartographer を読み込むためエージェントの再起動をリマインドしてください。
 ```
 
-<p align="center"><img src="docs/assets/gifs/install.gif" alt="コーディングエージェントに The Cartographer のインストールを頼むと、the-cartographer setup を実行し、続く the-cartographer doctor がバージョン 0.3.0 と状態 ok を表示する様子" width="90%"></p>
+<br>
 
-<table>
+<p align="center"><img src="docs/assets/gifs/install.gif" alt="AI エージェントに The Cartographer の setup と doctor を実行してもらう様子" width="90%"></p>
+
+<br>
+
+<table width="100%">
   <tr>
-    <th width="330" align="left">エージェント</th>
-    <th width="870" align="left">プラグインとしてインストール</th>
+    <th width="30%" align="left">エージェント</th>
+    <th width="70%" align="left">プラグイン／セットアップコマンド</th>
   </tr>
   <tr>
     <td>Claude Code</td>
-    <td><code>/plugin marketplace add y-wenbin/the-cartographer</code>、続けて <code>/plugin install the-cartographer@y-wenbin-the-cartographer</code></td>
+    <td><code>/plugin marketplace add y-wenbin/the-cartographer</code> のあと <code>/plugin install the-cartographer@y-wenbin-the-cartographer</code></td>
   </tr>
   <tr>
     <td>OpenAI Codex</td>
-    <td><code>codex plugin marketplace add y-wenbin/the-cartographer</code> のあと、プラグイン一覧から The Cartographer をインストール</td>
+    <td><code>codex plugin marketplace add y-wenbin/the-cartographer</code> のあとプラグイン一覧からインストール</td>
   </tr>
   <tr>
-    <td>Cursor、VS Code / Copilot、Antigravity、OpenCode</td>
+    <td>Cursor / VS Code / Copilot / Antigravity / OpenCode</td>
     <td><code>npx -y @y-wenbin/the-cartographer setup --harness auto --scope global</code></td>
   </tr>
 </table>
 
-プラグインは、一緒にリリースされたバージョンの The Cartographer を動かします。新しいバージョンにするには、プラグインを更新してください。ほかの方法で入れた場合の更新は[ハーネスガイド](docs/harnesses/README.md#getting-new-versions)（英語）にあります。
+プラグインはリリース時のバージョンを固定実行するため、プラグインを更新すると最新版になります。その他の導入方法の更新手順は [Harness ガイド](docs/harnesses/README.md#getting-new-versions) を参照してください。
 
-### 1. インストール
+<br>
 
-どのインストーラーも、展開前に GitHub Releases の SHA-256 チェックサムを検証します。
+### 1. CLI をインストールする
 
-**macOS・Linux（x64 / ARM64）**
+すべてのインストーラは展開前に SHA-256 チェックサムを検証します。
 
+**macOS & Linux（x64 / ARM64）**
 ```sh
 curl -fsSL https://raw.githubusercontent.com/y-wenbin/the-cartographer/main/install.sh | sh
 ```
 
-**Windows（PowerShell、x64 / ARM64 対応）**
-
+**Windows PowerShell（x64 / ARM64）**
 ```powershell
 irm https://raw.githubusercontent.com/y-wenbin/the-cartographer/main/install.ps1 | iex
 ```
 
-**事前インストール不要で `npx` から試す**
-
+**`npx` で事前インストールなしに実行**
 ```sh
 npx -y @y-wenbin/the-cartographer doctor
 ```
 
-**ソースからビルド**（Rust 1.80 以降、Node 20 以降、`pnpm` が必要）
-
+**ソースからビルド**（Rust 1.80+、Node 20+、`pnpm` が必要）
 ```sh
 git clone https://github.com/y-wenbin/the-cartographer.git
 cd the-cartographer
-pnpm --dir packages/explorer-ui install
-pnpm --dir packages/explorer-ui build
+pnpm --dir packages/explorer-ui install && pnpm --dir packages/explorer-ui build
 cargo install --path crates/cartographer-cli
 ```
 
 動作確認：
-
 ```sh
 the-cartographer doctor
 ```
 
-### 2. インデックスを作成して開く
+<br>
 
-エージェントに頼みます。
+### 2. リポジトリをインデックスして Explorer を開く
 
+エージェントに頼む場合：
 ```text
-The Cartographer でこのプロジェクトの知識グラフを作成し、Explorer を開いてください。
+The Cartographer でこのプロジェクトのナレッジグラフを作成し、Explorer を開いてください。
 ```
 
-<p align="center"><img src="docs/assets/gifs/quickstart.gif" alt="コーディングエージェントに知識グラフの作成を頼むと、the-cartographer index を実行してから Explorer を起動し、Start ページ、Ring マップの順に表示される様子" width="90%"></p>
+<br>
 
-自分で実行することもできます。
+<p align="center"><img src="docs/assets/gifs/quickstart.gif" alt="ナレッジグラフを構築して Explorer を起動する様子" width="90%"></p>
 
+<br>
+
+手動で実行する場合：
 ```sh
 cd /path/to/your/repo
 the-cartographer index
 the-cartographer serve
 ```
 
-ブラウザーで <http://127.0.0.1:7420> を開きます。`.cartographer/graph.db` は自動で `.git/info/exclude` に登録されるため、`git status` を汚しません。隣にできる `graph.db.lock` は、2 つのプログラムが同時にメモを書き換えるのを防ぐための正常なファイルです。
+ブラウザで <http://127.0.0.1:7420> を開きます。グラフは `.cartographer/graph.db` に保存され、`.git/info/exclude` に自動追記されるため `git status` を汚しません（横の `graph.db.lock` はメモの同時編集を防ぐためのファイルです）。エージェント経由のみで使う場合は `index` を省略しても初回質問時に自動で構築されます。
 
-エージェントからしか使わないなら、`the-cartographer index` は省けます。最初の質問のときにインデックスが作られます。とても大きなリポジトリでは、1 分以上かかることがあります。
+<br>
 
-### 3. コーディングエージェントを接続する
+### 3. エージェントを接続して最初の質問をする
 
-上のワンクリック追加を済ませた場合、この手順は不要です。そうでなければ、インストール済みのハーネスを自動検出し、既存設定を保ったまま接続できます。
+ワンクリック導入を使っていない場合は、インストール済みのハーネスを自動設定できます（`--dry-run` で事前確認可能）：
 
 ```sh
 the-cartographer setup --harness auto --scope global
 ```
 
-先に変更予定のファイルを確認したい場合は `--dry-run` を付けてください。ツールごとの手順：
-
-- **Claude Code**：`claude mcp add --scope user the-cartographer -- the-cartographer mcp`（または `the-cartographer setup --harness claude-code --scope global` で `~/.claude.json` に安全に追記）
-- **Google Antigravity / Codex / Cursor / VS Code / OpenCode / DeepSeek Harness**：詳しくは[ハーネスガイド](docs/harnesses/README.md)（英語）へ
-
-### 4. 最初の質問をしてみる
-
-次のプロンプトをエージェントに貼り付けてみてください。
+*（個別の設定手順は [Harness ガイド](docs/harnesses/README.md) へ。）* 準備ができたら試してみてください：
 
 ```text
-The Cartographer を使って、このリポジトリの構成を説明してください。
-そのうえで、変更のリスクが最も高いシンボルを 3 つ、理由とともに教えてください。
+The Cartographer を使ってこのリポジトリの構造を説明してください。
+そのうえで、変更リスクが最も高いシンボルを 3 つ、理由とあわせて挙げてください。
 ```
 
-サンプルアプリと最初の CI ルールまで試せる約 10 分のガイドは[クイックスタート全文](docs/quickstart_JA.md)にあります。
+サンプルアプリと CI ルールまで約 10 分で試せる手順は [クイックスタートガイド](docs/quickstart_JA.md) をご覧ください。
+
+<br>
 
 ---
 
 # ユースケース
 
-### 何を知りたいですか？
+### The Cartographer の立ち位置
 
-<table>
+<table width="100%">
   <tr>
-    <th width="510" align="left">知りたいこと</th>
-    <th width="210" align="center">テキスト検索</th>
-    <th width="240" align="center">言語サーバー</th>
-    <th width="240" align="center">The Cartographer</th>
+    <th width="46%" align="left">知りたいこと</th>
+    <th width="18%" align="center">テキスト検索</th>
+    <th width="18%" align="center">LSP</th>
+    <th width="18%" align="center">The Cartographer</th>
   </tr>
-  <tr>
-    <td>この名前はどこにあるか</td>
-    <td align="center">✓</td>
-    <td align="center">✓</td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>この関数を呼び出しているのはどこか</td>
-    <td align="center">一部</td>
-    <td align="center">✓</td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>変更のあと、どのテストを実行すべきか</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>どのボタンがこのコードを動かすか</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>1 回のクリックでどのテーブル／イベントに触れるか</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>このチケットに関係するコードはどれか</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>許可していない依存を CI で止められるか</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>このシンボルを安全に一括リネームできるか</td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-    <td align="center"></td>
-  </tr>
+  <tr><td>この名前はどこに出現する？</td><td align="center">✓</td><td align="center">✓</td><td align="center">✓</td></tr>
+  <tr><td>この関数を誰が呼んでいる？</td><td align="center">一部</td><td align="center">✓</td><td align="center">✓</td></tr>
+  <tr><td>この変更後にどのテストを回すべき？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>どの UI ボタンがこのコードを呼ぶ？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>1 回のクリックでどのテーブル／イベントに触れる？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>このチケットに属するコードはどれ？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>CI で望ましくない依存経路をブロックできる？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>ファイル横断で安全にリネームできる？</td><td align="center"></td><td align="center">✓</td><td align="center"></td></tr>
 </table>
 
-The Cartographer はエディターと並べて使う道具であり、言語サーバーの代わりではありません。
+The Cartographer はエディタの LSP を置き換えるのではなく、補完するツールです。
 
-### クリックからデータベースまでたどる
+<br>
+
+### ボタンクリックからデータベースまでを一気に追跡
 
 ```sh
 the-cartographer trace-ux "Pay Now"
 ```
 
-<p align="center"><img src="docs/assets/gifs/trace-ux.gif" alt="Pay Now ボタンから API ルート、orders テーブル、order.created イベントまでを順に再生する Flow ビュー" width="100%"></p>
+<p align="center"><img src="docs/assets/gifs/trace-ux.gif" alt="Pay Now ボタンから API ルートを経由してテーブルとイベントまで追跡する様子" width="100%"></p>
 
-1 回の問い合わせで、`handlePay` → `POST /api/orders` → `saveOrderRecord` → `inventory` / `orders` / `order.created` の流れと、紐づくデザインや E2E テストをまとめて確認できます。
+1 回の呼び出しで `Pay Now` → `handlePay` → `POST /api/orders` → `saveOrderRecord` → `inventory` / `orders` / `order.created` を辿り、関連プロトタイプや E2E テストもあわせて表示します。
 
-### トークン予算内で必要な文脈だけをエージェントに渡す
+<br>
 
-共有コードを編集する前に、エージェントは `context_pack` を呼び、指定したトークン予算の中で、呼び出し元・契約・テーブル・イベント・メモ・関連するプロダクトの文脈を受け取ります。
+### 必要な文脈と影響範囲をコンパクトに渡す
 
-<p align="center"><img src="docs/assets/gifs/agent.gif" alt="saveOrderRecord を変更する前に知るべきことをたずねると、context_pack が呼び出し元・テーブル・イベント・画面・機能・チケットと、直接呼び出すテストがないことを返す様子" width="90%"></p>
+共有コードを編集する前に、エージェントは `context_pack` で呼び出し元・契約・テーブル・イベント・設計メモ・プロダクト文脈を予算内に収めて取得します。
 
-次に `impact_analysis`（または `the-cartographer impact`）が、そのコードに依存するものと、そこに届くテストを一覧にします。たどるのは、呼び出し、インポート、HTTP ルート、イベントです。[サンプルアプリ](fixtures/product-demo)の `saveOrderRecord` では、答えの一部は次のとおりです。
+<p align="center"><img src="docs/assets/gifs/agent.gif" alt="saveOrderRecord の構造化コンテキストを返す context_pack" width="90%"></p>
+
+<br>
+
+さらに `impact_analysis`（または `the-cartographer impact`）で呼び出し・インポート・HTTP ルート・イベントを横断し、影響範囲と関連テストを洗い出します：
+
+<p align="center"><img src="docs/assets/gifs/impact.gif" alt="Explorer でシンボルを検索し Impact ビューで影響範囲と実行すべきテストを確認する様子" width="100%"></p>
+
+[サンプルアプリ](fixtures/product-demo)の `saveOrderRecord` の例：
 
 ```json
 "status": "partial",
@@ -419,15 +373,13 @@ the-cartographer trace-ux "Pay Now"
 }]
 ```
 
-影響を受けるシンボルは、指定しなければ深さ 3 までで、その先があれば答えに書かれます。テストは深さ 10 まで探すので、API の向こう側にあるブラウザーテストも見つかり、そこまでの経路もわかります。各リストは既定で 50 件までで、`limit` で変えられます。`totals` は常に全体の件数です。
+影響シンボルはデフォルトで深さ 3 まで（超える場合は明記）、テストは API 境界を越えるため深さ 10 まで探索します。各リストは 50 件上限で、`totals` には常に全件が入ります。本リポジトリの 6 シンボルでの計測では、影響ファイルを丸ごと読むより `impact_analysis` の方が **6〜70 倍** 短い結果になりました（`detect_file_cycles` では **7.3 倍**）。
 
-こうした答えは、元のコードよりずっと短くなります。ただし、どれだけ短いかは質問によって変わります。このリポジトリでは、`detect_file_cycles` の変更が影響する 8 個のファイルの全文は、合わせると、それらを一覧にした答えの 7.3 倍の長さです。測る前に選んだ 6 つのシンボルでは、6 倍から 70 倍の幅がありました。影響の大きいシンボルでは、答えに載るファイルが最初の 50 件までになるので、それも倍率が高い理由の一つです。自分で確かめるには、`impact_analysis` の答えと、影響を受けるファイルの文字数を数えてください。
+<br>
 
-### 理由をコードのそばに残す
+### 「なぜそう書いたか」をコードのそばに残す
 
-エージェントは `upsert_concept` ツールで、コードがなぜそうなっているかを書き残せます。メモは `.cartographer/knowledge.yaml` に入るので、ほかのファイルと同じようにレビューできます。理由（`why`）のほか、採らなかった案（`rejected`）、崩れたときに起きること（`if_broken`）、出典（`source`）も書けます。
-
-メモは、説明している関数と、実在するコミットに結び付きます。その関数が変わったり消えたりすると、誰かがコードを読み直して保存し直すまで、メモは古いものとして扱われます。
+`upsert_concept` を使うと、エージェントが設計意図（`why`、`rejected`、`if_broken`、`source`）を `.cartographer/knowledge.yaml` に記録でき、通常のファイル同様にレビューできます。各メモは対象シンボルと実在するコミットに紐づき、コードが変わったり消えたりすると自動で古い（stale）印が付きます：
 
 ```json
 "stale": true,
@@ -435,11 +387,11 @@ the-cartographer trace-ux "Pay Now"
 "summary": "[STALE: do not rely on this] saveOrderRecord writes the order before the event goes out."
 ```
 
-The Cartographer にわかるのは、コードが変わったことです。メモがもともと正しかったかどうかはわかりません。
+<br>
 
-### 望ましくない依存をマージ前に止める
+### マージ前に禁止された依存を CI で止める
 
-`.cartographer/policy.yaml` にアーキテクチャのルールを書きます。
+`.cartographer/policy.yaml` にアーキテクチャルールを記述します：
 
 ```yaml
 version: 1
@@ -451,300 +403,242 @@ forbid_paths:
 max_cycles: 0
 ```
 
-ローカルや CI で `the-cartographer check` を実行すると、違反があれば終了コード `1` で具体的な経路を表示します。
+ローカルや GitHub Actions で `the-cartographer check` を実行すると、違反時に終了コード `1` で正確な経路を出力します。さらに `webb/**` のようなタイプミスで対象が `0` 件になったルールもエラーとして検知します（意図的なら `allow_empty: true` を指定）。デフォルトでは確信度 `0.90` 以上のリンクのみ検査するため（[`min_confidence`](docs/configuration.md#rules) で変更可能）、推測リンクでビルドが落ちることはありません。
 
-確認できなかったルールも失敗になります。`web/**` を `webb/**` と書き間違えた場合は、合格にはならず、次のように表示されます。
+<br>
 
-```text
-this rule checked 0 files: `from: webb/**` matched 0 nodes. Correct the selector, or set `allow_empty: true` if this layer does not exist yet
-```
+<p align="center"><img src="docs/assets/gifs/policy.gif" alt="UI からデータベースへの直接書き込みを検出する the-cartographer check" width="90%"></p>
 
-知らないキーや、`--policy` で指定したファイルがない場合もエラーです。`forbid_paths` がたどるのは確信度 0.90 以上のつながりだけなので、推測が原因でビルドが失敗することはありません。この基準は [`min_confidence`](docs/configuration.md#rules) で変えられます。
+<br>
 
-<p align="center"><img src="docs/assets/gifs/policy.gif" alt="変更がアーキテクチャのルールに合っているかをたずねると、web 配下の saveDraft が orders テーブルへ直接書き込んでいることを the-cartographer check が見つける様子" width="90%"></p>
+PR 向けには `the-cartographer pr-walkthrough --base main --format md` が分岐元コミットからの構造変化を要約し、`main` が先に進んでいることも知らせます。全 8 例は [ユースケース集](docs/use-cases.md) をご覧ください。
 
-プルリクエストには `the-cartographer pr-walkthrough --base main --format md` が使えます。構造の変化をまとめるコマンドで、ブランチが `main` から分かれたコミットと比べ、その後 `main` が進んでいればそれも知らせます。
-
-メモやオフライン HTML エクスポートを含む全 8 件の実例は[ユースケース](docs/use-cases.md)（英語）をご覧ください。
+<br>
 
 ---
 
-## 仕組み
+# 仕組み
 
-The Cartographer は、プロジェクトを 1 つのグラフにします。**シンボル**（関数、ボタン、ルート、テーブル、チケット）と、その間の**つながり**です。ここでは、グラフの保存方法、異なる言語のコードのつなぎ方、チケットや機能の加え方を説明します。
+The Cartographer はプロジェクトを**シンボル**（関数・ボタン・ルート・テーブル・チケット）とその間の**リンク**として表現します。以下の図はいずれもサンプルプロジェクトの実出力です。
 
-図に出てくる名前、つながり、確信度は、2 つの小さなサンプルプロジェクトで The Cartographer が実際に出力したものです。
-
-- [なぜ SQLite、WAL、FTS5 なのか？](#なぜ-sqlitewalfts5-なのか)
-- [さまざまな言語のコードが、どう 1 つのグラフになる？](#さまざまな言語のコードがどう-1-つのグラフになる)
-- [チケット、機能、デザインは、どうグラフに加わる？](#チケット機能デザインはどうグラフに加わる)
-
-### なぜ SQLite、WAL、FTS5 なのか？
-
-グラフは手元のマシンに置き、数ミリ秒で答え、エージェント、Explorer、CI が同時に使えなければなりません。そこで、次の 3 つを選びました。
-
-<table>
-  <tr>
-    <th width="320" align="left">必要なこと</th>
-    <th width="480" align="left">選んだもの</th>
-    <th width="400" align="left">その代わりに</th>
-  </tr>
-  <tr>
-    <td>インストールも起動もサインインも不要</td>
-    <td><strong>SQLite</strong> は <code>the-cartographer</code> 本体に組み込まれ、グラフは <code>.cartographer/graph.db</code> という 1 つのファイルです</td>
-    <td>つながりをたどるには再帰クエリが必要です。グラフデータベースには専用の問い合わせ言語があります</td>
-  </tr>
-  <tr>
-    <td>更新中でもグラフを読める</td>
-    <td><strong>WAL</strong>（先行書き込みログ）は、完了するまで新しい変更を別のファイルに置きます</td>
-    <td>書き込みは一度に 1 つだけ。ファイルはネットワークドライブではなくローカルディスクに置く必要があります</td>
-  </tr>
-  <tr>
-    <td>正確な名前を知らなくても探せる</td>
-    <td><strong>FTS5</strong> は SQLite 標準の単語索引で、グラフと同じトランザクションで更新されます</td>
-    <td>データベースのファイルが大きくなり、意味による検索はできません</td>
-  </tr>
-</table>
-
-**SQLite：質問が、つながりをたどる。** シンボルの表と、つながりの表があります。`orders` に依存するものを探すとき、SQLite はまず `orders` を指すつながりを、次にそれらを指すつながりを調べます。索引があるので、該当する行に直接たどり着きます。
-
-<p align="center"><img src="docs/assets/gifs/how-graph-ja.gif" alt="つながりの表とグラフ。orders テーブルに依存するものを調べると、1 段目で save_order と SendReceipt、2 段目で create_order と test_save_order が見つかる" width="100%"></p>
-
-ファイルもまとめて保存します。シンボルと「完了」の印を 1 つのトランザクションで書き込むので、索引作成が途中で止まっても、半分だけ保存されたファイルは残りません。
-
-**WAL：インデクサーを待たなくてよい。** WAL がないと、読み取り中のプログラムが書き込みを止めることがあり、その逆も起こります。WAL があれば、新しい行はログに入り、読む側には最後に完了した版が見え続けます。保存したばかりのファイルを処理している間も、エージェントは質問できます。
-
-<p align="center"><img src="docs/assets/gifs/how-wal-ja.gif" alt="インデクサーがログに行を追加し、あとで SQLite がログを本体にコピーする。エージェント、Explorer、the-cartographer check は両方を読む。時系列の図では、WAL なしの質問は待たされ、WAL ありではすぐに答えが返る" width="100%"></p>
-
-**FTS5：単語から引く。** FTS5 は本の巻末にある索引と同じで、単語ごとに、それを使うシンボルが並んでいます。The Cartographer は、まず完全に一致する名前、次に単語の索引、結果に空きがあれば名前の一部、という順に探します。
-
-<p align="center"><img src="docs/assets/gifs/how-search-ja.gif" alt="orders を検索した結果。名前の完全一致が先頭で、単語の索引で見つかったもの、名前の一部が一致したものが続く" width="100%"></p>
-
-23,922 個のシンボルがあるテスト用プロジェクトでは、単語を引くのに 0.4 ミリ秒もかかりませんでした。全行を読むと約 15 ミリ秒でした。
-
-### さまざまな言語のコードが、どう 1 つのグラフになる？
-
-どの言語のファイルも、同じ 5 つの手順を通ります。ビルドも AI モデルも使わないので、同じコードからは必ず同じグラフができます。
-
-<p align="center"><img src="docs/assets/gifs/how-pipeline-ja.gif" alt="ファイルからグラフまでの 5 つの手順。ファイルを探す、言語を選ぶ、Tree-sitter で構造を読む、ファイルをまたいで名前をつなぐ、ルールで層をつなぐ。結果は .cartographer/graph.db に保存される" width="100%"></p>
-
-1. **ファイルを探す。** git の無視対象、ビルド用フォルダ、変更のないファイルは飛ばします。
-2. **言語を選ぶ。** 拡張子で決まります。`.h` と `.m` は複数の言語で使われるため、ファイルの冒頭も確認します。
-3. **構造を読む。** [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) が各ファイルを構文木に変えます。The Cartographer はシンボルを保存し、次の手順のためにすべてのインポートと呼び出しを書き留めます。
-4. **名前をつなぐ。** それぞれの呼び出しを、それが指すシンボルに結び付けます。
-5. **層をつなぐ。** ルールでルート、テーブル、イベント、ボタンを見つけます。
-
-**違う言語は、共有しているもので出会う。** TypeScript から Python の関数は直接呼べませんが、どちらにも `POST /api/orders` が出てきます。The Cartographer はこのルートも 1 つのシンボルとして扱い、両側をつなぎます。テーブルとイベントも同じです。
-
-<p align="center"><img src="docs/assets/gifs/how-languages-ja.gif" alt="TypeScript、Python、Go のファイルとグラフ。TypeScript の pay と Python の create_order はルート POST /api/orders で出会い、Python と Go はイベント order.created とテーブル orders で出会う" width="100%"></p>
-
-<details>
-<summary><strong>呼び出しがどの関数を指すか、どう判断する？</strong></summary>
+- [なぜ SQLite・WAL・FTS5 なのか？](#なぜ-sqlitewalfts5-なのか)
+- [多言語のコードが 1 つのグラフになるまで](#多言語のコードが-1-つのグラフになるまで)
+- [チケット・機能・デザインの取り込み方](#チケット機能デザインの取り込み方)
 
 <br>
 
-同じ名前の関数はたくさんあるので、The Cartographer はいちばん近い場所から順に探します。どのつながりにも確信度が記録されます。
+### なぜ SQLite・WAL・FTS5 なのか？
 
-<p align="center"><img src="docs/assets/gifs/how-resolve-ja.gif" alt="save_order の呼び出しについて、同じファイル、インポート先、対象の名前、同じフォルダに 1 つ、プロジェクトに 1 つ、の順に確認する。2 番目で見つかり、確信度は 0.90" width="100%"></p>
-
-<table>
+<table width="100%">
   <tr>
-    <th width="660" align="left">ソースコードからわかること</th>
-    <th width="200" align="right">確信度</th>
-    <th width="340" align="left">印</th>
+    <th width="28%" align="left">要件</th>
+    <th width="42%" align="left">選択</th>
+    <th width="30%" align="left">トレードオフ</th>
   </tr>
   <tr>
-    <td>呼び出しを囲む範囲で宣言されている、または同じファイルの型に属する</td>
-    <td align="right">0.95</td>
-    <td>確実</td>
+    <td>セットアップ不要・デーモン不要・ログイン不要</td>
+    <td><code>the-cartographer</code> に <strong>SQLite</strong> を組み込み、単一ファイル <code>.cartographer/graph.db</code> で完結</td>
+    <td>グラフ探索は専用クエリ言語ではなく再帰 SQL を使用</td>
   </tr>
   <tr>
-    <td>明確なインポートで取り込まれている、または別のファイルの型に属する</td>
-    <td align="right">0.90</td>
-    <td>確実</td>
+    <td>インデックス更新中も止めずに問い合わせたい</td>
+    <td><strong>WAL</strong>（Write-Ahead Log）で書き込みと読み取りを分離</td>
+    <td>同時書き込みは 1 つまで。ネットワークドライブではなくローカルディスクが必要</td>
   </tr>
   <tr>
-    <td>名前は合うが、オブジェクトの型やインポートがはっきりしない</td>
-    <td align="right">0.60〜0.72</td>
-    <td>推測（Inferred）</td>
-  </tr>
-  <tr>
-    <td>同じくらい合うものが複数ある</td>
-    <td align="right">0.40</td>
-    <td>あいまい（Ambiguous）</td>
+    <td>正確な名前を知らなくても高速検索したい</td>
+    <td>グラフと同一トランザクションで更新される <strong>FTS5</strong> 全文索引</td>
+    <td>DB ファイルはやや大きくなる。意味検索ではなく語彙検索</td>
   </tr>
 </table>
 
-どれにも当てはまらなければ、つなぎません。間違ったつながりは気付きにくく、足りないつながりより困るからです。代わりに、呼び出しと理由を記録します。理由は `unexported_target`、`cross_language`、`external_module`、`builtin_method`、`common_name`、`other_symbol`、`ambiguous` のいずれかです。呼び出し元の見落としになりうるものは影響範囲の答えに示され、`the-cartographer capabilities` ではプロジェクト全体の件数がわかります。
+<br>
 
-コンパイラ並みの精度が必要なら、[SCIP インデックス](docs/configuration.md#scip-indexes)を取り込めます。
+**SQLite：すべての問い合わせはリンクを辿る。** 1 つのテーブルにシンボル、もう 1 つにリンクを格納します。`orders` への依存を調べるときはインデックスを使ってリンクをホップごとに遡り、ファイル単位で原子的にコミットするため中断しても壊れません。
+
+<p align="center"><img src="docs/assets/gifs/how-graph.gif" alt="SQLite で orders テーブルから呼び出し元とテストへ辿る様子" width="100%"></p>
+
+<br>
+
+**WAL：インデックス更新を誰も待たない。** 新しい行は先行書き込みログへ記録され、読み取り側は直前の完了済みスナップショットを参照し続けるため、ファイル保存直後でもエージェントを待たせません。
+
+<p align="center"><img src="docs/assets/gifs/how-wal.gif" alt="WAL によりインデックス更新中も読み取りを待たせない仕組み" width="100%"></p>
+
+<br>
+
+**FTS5：単語索引ですばやく検索。** 完全一致 → FTS5 単語索引 → 部分一致の順に検索します。23,922 シンボルの検証プロジェクトでは **0.4 ms 未満**（全行スキャンは約 15 ms）でした。
+
+<p align="center"><img src="docs/assets/gifs/how-search.gif" alt="完全一致・FTS5 単語索引・部分一致の検索順序" width="100%"></p>
+
+<br>
+
+### 多言語のコードが 1 つのグラフになるまで
+
+どの言語でも同じ 5 ステップの決定論的パイプラインで処理します（ビルド不要・AI モデル不使用）：
+
+<p align="center"><img src="docs/assets/gifs/how-pipeline.gif" alt="ファイルから SQLite グラフまでの 5 ステップ" width="100%"></p>
+
+1. **ファイル探索** — gitignore 対象、ビルド出力、未変更ファイルをスキップ。
+2. **言語判定** — 拡張子に加え、曖昧な `.h` や `.m` は先頭行も確認。
+3. **構造解析** — [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) でシンボル・インポート・呼び出しを抽出。
+4. **名前解決** — 確信度付きでファイル間の呼び出しを接続。
+5. **レイヤー結合** — フレームワーク規約でルート・テーブル・イベント・UI を連結。
+
+<br>
+
+**異なる言語は共有コントラクトで繋がる。** TypeScript から Python の関数を直接呼ぶことはできませんが、双方が `POST /api/orders`・`orders`・`order.created` を参照します。これらを独立したノードとして両側を結びます。
+
+<p align="center"><img src="docs/assets/gifs/how-languages.gif" alt="TypeScript・Python・Go が共通のルート・イベント・テーブルで繋がる様子" width="100%"></p>
+
+<br>
+
+<details>
+<summary><strong>呼び出し解決のルールと確信度</strong></summary>
+
+<br>
+
+同名の関数は多いため、最も近いスコープから順に確認し、確信度を記録します：
+
+<p align="center"><img src="docs/assets/gifs/how-resolve.gif" alt="呼び出し解決の優先順位と確信度" width="100%"></p>
+
+<table width="100%">
+  <tr>
+    <th width="56%" align="left">ソース上の根拠</th>
+    <th width="20%" align="right">確信度</th>
+    <th width="24%" align="left">ラベル</th>
+  </tr>
+  <tr><td>同一スコープ内の宣言、または同一ファイル内の型のメソッド</td><td align="right">0.95</td><td>確実 (Certain)</td></tr>
+  <tr><td>明確なインポート、または他ファイルの既知の型のメソッド</td><td align="right">0.90</td><td>確実 (Certain)</td></tr>
+  <tr><td>名前は一致するが、レシーバ型やインポートが不明確</td><td align="right">0.60 – 0.72</td><td>推測 (Inferred)</td></tr>
+  <tr><td>複数候補が同等に一致</td><td align="right">0.40</td><td>曖昧 (Ambiguous)</td></tr>
+</table>
+
+どれにも当てはまらない場合はリンクを張りません（誤ったリンクは見落としより危険なため）。代わりに `unresolved_calls` へ理由（`unexported_target`、`cross_language`、`external_module`、`builtin_method`、`common_name`、`other_symbol`、`ambiguous`）付きで記録します。コンパイラレベルの精度が必要な場合は [SCIP インデックス](docs/configuration.md#scip-indexes) を取り込めます。
 
 </details>
 
 <details>
-<summary><strong>ファイルを保存すると、何が起きる？</strong></summary>
+<summary><strong>ファイル保存時の差分更新と速度</strong></summary>
 
 <br>
 
-読み直すのは、変更したファイルだけです。ほかのファイルのインポートと呼び出しはすでにデータベースにあるので、ファイル間のつながりはそこから作り直します。結果は、最初から索引を作ったときと同じです。
+変更されたファイルだけを再解析し、保存済みの参照情報からファイル間リンクを再構築するため、差分更新の結果は新規インデックスと完全に一致します。
 
-<table>
+<table width="100%">
   <tr>
-    <th width="600" align="left">Apple Silicon の Mac で測定</th>
-    <th width="300" align="right">読んだファイル</th>
-    <th width="300" align="right">索引の時間</th>
+    <th width="50%" align="left">Apple Silicon Mac（ステップ 1–4）</th>
+    <th width="25%" align="right">読み込みファイル数</th>
+    <th width="25%" align="right">所要時間</th>
   </tr>
-  <tr>
-    <td>このリポジトリ、初回</td>
-    <td align="right">257</td>
-    <td align="right">約 0.34 秒</td>
-  </tr>
-  <tr>
-    <td>このリポジトリ、1 ファイル変更後</td>
-    <td align="right">1</td>
-    <td align="right">約 0.20 秒</td>
-  </tr>
-  <tr>
-    <td>より大きなプロジェクト、初回</td>
-    <td align="right">2,156</td>
-    <td align="right">約 3.3 秒</td>
-  </tr>
+  <tr><td>本リポジトリ（初回）</td><td align="right">257</td><td align="right">約 0.34 秒</td></tr>
+  <tr><td>本リポジトリ（1 ファイル編集後）</td><td align="right">1</td><td align="right">約 0.20 秒</td></tr>
+  <tr><td>大規模プロジェクト（初回）</td><td align="right">2,156</td><td align="right">約 3.3 秒</td></tr>
 </table>
 
-この時間は手順 1 から 4 までのものです。手順 5 にはもう少しかかり、1 ファイル変更後のコマンド全体では約 0.17 秒でした。
-
-エージェントが何かをする必要はありません。MCP の答えを返す前に、変更されたファイルを毎回読み直します。更新できなかったファイルや、構文エラーや深すぎる入れ子のために一部しか読めなかったファイルは、答えの中で名前を挙げます。アップグレードでデータベースの形式が変わったときは、最初のインデックス作成で全ファイルを一度読み直します。
+MCP への問い合わせごとに変更ファイルを自動更新し、構文エラーや深すぎるネストで一部しか読めなかったファイルも明示します。
 
 </details>
 
-### チケット、機能、デザインは、どうグラフに加わる？
+<br>
 
-チケット、機能、デザインもシンボルです。The Cartographer は 4 つの場所からそれらを見つけ、関係するコードにつなぎます。
+### チケット・機能・デザインの取り込み方
 
-<p align="center"><img src="docs/assets/gifs/how-links-ja.gif" alt="コメント、product.yaml、チケット管理ツール、コミットメッセージから、Figma のデザイン、Checkout 機能、チケット SHOP-12 へ。そこから、関係する画面、ボタン、ルート、関数につながる" width="100%"></p>
+チケット・機能・デザインもグラフ内のノードとして、以下の 4 箇所から取り込まれます：
 
-<table>
+<p align="center"><img src="docs/assets/gifs/how-links.gif" alt="コミット・コメント・product.yaml・チケット管理をグラフに取り込む流れ" width="100%"></p>
+
+<br>
+
+<table width="100%">
   <tr>
-    <th width="260" align="left">場所</th>
-    <th width="540" align="left">すること</th>
-    <th width="400" align="left">つながるもの</th>
+    <th width="24%" align="left">情報源</th>
+    <th width="42%" align="left">行うこと</th>
+    <th width="34%" align="left">結ばれる関係</th>
   </tr>
-  <tr>
-    <td>コミットメッセージ</td>
-    <td><code>SHOP-12 Save each order once</code> のようにチケット ID を書く</td>
-    <td>チケットと、変更したファイルや関数</td>
-  </tr>
-  <tr>
-    <td>コードのコメント</td>
-    <td><code>// @ticket SHOP-12</code> と書く。または Figma や Framer の URL を貼る</td>
-    <td>チケットやデザインと、そのコード</td>
-  </tr>
-  <tr>
-    <td><a href="docs/configuration.md#features"><code>.cartographer/product.yaml</code></a></td>
-    <td>機能に名前を付け、ルート、フォルダ、ボタンを並べる</td>
-    <td>機能と、そのコード、デザイン、仕様書、チケット</td>
-  </tr>
-  <tr>
-    <td><a href="docs/configuration.md#tickets">チケット管理ツール</a></td>
-    <td><code>the-cartographer sync-tickets</code> を実行する。JSON、YAML、CSV の書き出し、GitHub Issues、自作のスクリプトが使えます</td>
-    <td>各チケットのタイトルと状態、対応する機能</td>
-  </tr>
+  <tr><td>コミットメッセージ</td><td>チケット ID を記載（例：<code>SHOP-12 Save each order once</code>）</td><td>チケット → 変更ファイル・関数</td></tr>
+  <tr><td>コード内コメント</td><td><code>// @ticket SHOP-12</code> や Figma / Framer の URL を記載</td><td>チケット／デザイン → 該当コード</td></tr>
+  <tr><td><a href="docs/configuration.md#features"><code>.cartographer/product.yaml</code></a></td><td>ルート・フォルダ・ボタンで機能を定義</td><td>機能 → コード・デザイン・仕様・チケット</td></tr>
+  <tr><td><a href="docs/configuration.md#tickets">チケット管理ツール</a></td><td><code>the-cartographer sync-tickets</code> を実行（JSON/YAML/CSV、GitHub Issues、独自スクリプト）</td><td>チケット名・状態・機能</td></tr>
 </table>
 
-最初の 2 つに設定は要りません。まずはそこから始めて、機能はあとで追加できます。
+最初の 2 つは設定不要です。`product.yaml` は関数一覧ではなくセレクタで定義するため、該当パスに増えたコードも自動で機能に紐づきます。
 
-コメントは、ファイルを保存すると自動で読み込まれます。コミットメッセージは `the-cartographer index` を実行したときに読み込まれます。
-
-`product.yaml` は、決まった関数の一覧ではなく、ルート、フォルダ、ボタンで機能を表します。その場所に新しく加えたコードは、自動でその機能に入ります。
+<br>
 
 <details>
-<summary><strong>コミットから、どうやって 1 つの関数がわかる？</strong></summary>
+<summary><strong>コミットが 1 つの関数に正確に紐づく仕組み</strong></summary>
 
 <br>
 
-Git は各コミットで変更された行を記録し、グラフは各関数がどの行にあるかを知っています。両者が重なるところに、The Cartographer がつながりを加えます。
+Git の差分ハンクと関数の行範囲が重なる部分を紐づけます（デフォルトは直近 200 コミット。[`tickets.diff_hunk_commits`](docs/configuration.md#link-tickets-to-code) で変更可能）。
 
-<p align="center"><img src="docs/assets/gifs/how-commit-ja.gif" alt="コミット SHOP-12 は api/store.py の 2 行目を変更した。1 から 3 行目は save_order なので、この関数がチケットにつながる。6 から 7 行目の total はつながらない" width="100%"></p>
-
-変更された行は、現在のコードと照らし合わせます。そのため、あとでコードが移動していると、古いコミットのつながりはずれることがあります。読み込むのは、標準で直近 200 件のコミットです。件数は [`tickets.diff_hunk_commits`](docs/configuration.md#link-tickets-to-code) で変更できます。
+<p align="center"><img src="docs/assets/gifs/how-commit.gif" alt="差分ハンクと save_order の行範囲の重なりから SHOP-12 を紐づける図" width="100%"></p>
 
 </details>
 
-つながったあとは、どちらからでも質問できます。`the-cartographer ticket SHOP-12` はチケットに関わるコードを、`the-cartographer impact save_order` は変更が影響しそうな範囲を表示します。
+<br>
 
-## 対応言語（16 言語）
+---
 
-TypeScript（`.ts`/`.tsx`）、JavaScript（`.js`/`.jsx`）、Java、Python、Go、Rust、R、C++、C、C#、Swift、MATLAB、Ruby、Kotlin、PHP、Rattle（`.rt`）。
+## 正直な制約事項
 
-## 限界について（正直な補足）
+- **静的解析のみ** — プログラムを実行しないため、動的に組み立てられる呼び出しは見落とすことがあります。
+- **厳格な確実性基準** — スコープ・インポート・明示的な型から裏付けられるリンクのみ「確実」とします。通常関数の戻り値、ループ／クロージャ変数、分割代入や配列要素、ユニオン型、型注釈のない引数、エイリアス付きインポート（`import { save as store }`）、インターフェースの実装振り分け、ラッパー関数（`asyncHandler(save)`）などは推測・曖昧・未解決のまま残ります。コンパイラ精度が必要なら [SCIP インデックス](docs/configuration.md#scip-indexes) を併用してください。
+- **呼び出し元 0 件 ≠ 未使用** — 特定できない呼び出しは件数のみ記録するため、呼び出し元が空でもデッドコードとは限りません。
+- **呼び出しベースの影響分析** — シグネチャの型参照のみを行う関数は影響一覧に含まれません。
+- **CI の全テストは維持してください** — 推奨テストはグラフ上で可視な経路のみに基づきます。
 
-- The Cartographer は静的解析であり、コードを実行しないため、実行時に動的に組み立てられる呼び出しは見落とす場合があります。
-- リンクが確実になるのは、スコープ内の宣言、宣言までたどれるインポート、コードに書かれた型または生成された型のどれかがある場合だけです。それ以外は確信度 0.90 未満の印付きの推測になるか、リンクになりません。
-- 次のものは、推測、あいまい、または未解決のままです。普通の関数の戻り値、ループ変数とクロージャの変数、リストの要素と分割代入したフィールド、共用体型と型のない引数、同じパッケージの別ファイルにあってインポートせずに使う型、インターフェースの呼び出しで実際に動く実装、オブジェクトリテラル内の関数や別名を付けた関数（`import { save as store }`）、`asyncHandler(save)` のように包まれたハンドラー。コンパイラ並みの精度が必要な場合は [SCIP インデックス](docs/configuration.md#scip-indexes)を取り込めます。
-- 行き先を決められない呼び出しは、つながずに数えるだけです。呼び出し元の一覧が空でも、誰も呼んでいない証拠にはなりません。
-- 影響範囲は呼び出しをたどり、型注釈は見ません。シグネチャにクラス名が出てくるだけの関数は一覧に出ません。
-- テスト提案はグラフ上で辿れる範囲に限られるため、CI では引き続き全テストを実行してください。
+<br>
+
+---
 
 ## ドキュメント
 
-<table>
+<table width="100%">
   <tr>
-    <th width="260" align="left">ガイド</th>
-    <th width="940" align="left">内容</th>
+    <th width="26%" align="left">ガイド</th>
+    <th width="74%" align="left">内容</th>
   </tr>
-  <tr>
-    <td><a href="docs/quickstart_JA.md">クイックスタート</a></td>
-    <td>約 10 分で最初のグラフ・エージェント接続・CI ルールまで体験</td>
-  </tr>
-  <tr>
-    <td><a href="docs/use-cases.md">ユースケース</a>（英語）</td>
-    <td>実際の出力付き 8 つの実践例</td>
-  </tr>
-  <tr>
-    <td><a href="docs/explorer.md">Explorer</a>（英語）</td>
-    <td>各ビューの解説・スクリーンショット・ショートカット</td>
-  </tr>
-  <tr>
-    <td><a href="docs/cli-reference.md">CLI リファレンス</a>（英語）</td>
-    <td>全コマンド・オプション・環境変数</td>
-  </tr>
-  <tr>
-    <td><a href="docs/mcp-reference.md">MCP リファレンス</a>（英語）</td>
-    <td>19 ツール・4 プロンプト・4 リソース・HTTP デーモン</td>
-  </tr>
-  <tr>
-    <td><a href="docs/configuration.md">設定</a>（英語）</td>
-    <td>機能・ルール・チケット・デザイン・SCIP の設定</td>
-  </tr>
-  <tr>
-    <td><a href="docs/harnesses/README.md">ハーネスガイド</a>（英語）</td>
-    <td>Claude Code・Antigravity・Codex・Cursor・OpenCode・DeepSeek への接続</td>
-  </tr>
-  <tr>
-    <td><a href="docs/troubleshooting.md">トラブルシューティング</a>（英語）</td>
-    <td>よくある問題と解決策</td>
-  </tr>
-  <tr>
-    <td><a href="docs/migrating-from-codegraph.md">CodeGraph からの移行</a>（英語）</td>
-    <td>名前の変更で変わること、そのまま使えるもの</td>
-  </tr>
-  <tr>
-    <td><a href="SECURITY.md">セキュリティ</a>（英語）</td>
-    <td>ローカル完結の信頼モデル・<code>--read-only</code>・チェックサム検証</td>
-  </tr>
+  <tr><td><a href="docs/quickstart_JA.md">クイックスタート</a></td><td>ゼロから約 10 分でグラフ作成・エージェント接続・CI ルール導入まで</td></tr>
+  <tr><td><a href="docs/use-cases.md">ユースケース</a></td><td>実出力付きの 8 つの実践ワークフロー</td></tr>
+  <tr><td><a href="docs/explorer.md">Explorer</a></td><td>全ビューの解説・スクリーンショット・ショートカット</td></tr>
+  <tr><td><a href="docs/cli-reference.md">CLI リファレンス</a></td><td>全コマンド・フラグ・環境変数</td></tr>
+  <tr><td><a href="docs/mcp-reference.md">MCP リファレンス</a></td><td>19 ツール・4 プロンプト・4 リソース・HTTP デーモン設定</td></tr>
+  <tr><td><a href="docs/configuration.md">設定ガイド</a></td><td>機能（<code>product.yaml</code>）・ポリシー（<code>policy.yaml</code>）・チケット・デザイン・SCIP</td></tr>
+  <tr><td><a href="docs/harnesses/README.md">Harness ガイド</a></td><td>Claude Code / Antigravity / Codex / Cursor / OpenCode / DeepSeek 設定手順</td></tr>
+  <tr><td><a href="docs/troubleshooting.md">トラブルシューティング</a></td><td>よくある問題と解決策</td></tr>
+  <tr><td><a href="docs/migrating-from-codegraph.md">CodeGraph からの移行</a></td><td>名称変更で変わった点とそのまま動く点</td></tr>
+  <tr><td><a href="SECURITY.md">セキュリティ</a></td><td>ローカル信頼モデル・<code>--read-only</code>・チェックサム検証</td></tr>
 </table>
+
+<br>
 
 ---
 
 ## コントリビューション
 
-バグ報告、改善提案、プルリクエストを歓迎します。はじめに [CONTRIBUTING.md](CONTRIBUTING.md) に目を通し、次のコマンドでテストを実行してください。
+バグ報告・アイデア・Pull Request はいつでも歓迎です。PR の前に [CONTRIBUTING.md](CONTRIBUTING.md) を読み、テスト一式を実行してください：
 
 ```sh
 ./scripts/run_all_tests.sh
 python3 scripts/sync_harness_manifests.py --check
 ```
 
+<br>
+
+## 謝辞
+
+本プロジェクトは、以下の AI コーディングアシスタントの助けを借りて制作されました：
+
+<p align="left">
+  <img height="32" alt="Anthropic" src="https://github.com/user-attachments/assets/7978b6b8-a03b-4db6-b4ca-2f643b3c99d7" />&nbsp;&nbsp;&nbsp;
+  <img height="32" alt="Gemini" src="https://github.com/user-attachments/assets/5b64a424-3410-49d0-9e75-34bd57168433" />
+</p>
+
+<br>
+
+---
+
 # ライセンス
 
-The Cartographer は [MIT](LICENSE-MIT) と [Apache-2.0](LICENSE-APACHE) のデュアルライセンスです。いずれかを選択して利用できます。
+The Cartographer は [MIT](LICENSE-MIT) または [Apache-2.0](LICENSE-APACHE) のデュアルライセンスで提供されます。
