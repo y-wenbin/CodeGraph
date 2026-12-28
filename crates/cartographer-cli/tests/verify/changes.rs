@@ -233,7 +233,8 @@ fn an_attributes_file_of_the_user_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("attributes");
     fs::write(&file, "* -diff\n").unwrap();
-    same_as_without_settings(&[], &format!("[core]\n attributesFile = {}\n", file.display()));
+    let path = file.to_string_lossy().replace('\\', "/");
+    same_as_without_settings(&[], &format!("[core]\n attributesFile = {path}\n"));
 }
 
 /// As in a git hook, which runs with these set

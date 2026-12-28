@@ -171,16 +171,19 @@ pub(crate) fn relative_path(repo_root: &Path, path: &Path) -> Option<String> {
 }
 
 /// Another text whenever the file changes. The modification time alone misses edits by tools that restore
-/// it. On Unix, no tool can set the time of the last change of the file or its metadata.
-fn disk_stamp(meta: &Metadata) -> String {
+/// it. On Unix, no tool can set the time of the last change of the file or its metadata. On platforms
+/// without an unforgeable change time (such as Windows), return `None` so callers verify content hashes.
+fn disk_stamp(meta: &Metadata) -> Option<String> {
     #[cfg(unix)]
-    let changed = {
+    {
         use std::os::unix::fs::MetadataExt;
-        format!("{}.{}", meta.ctime(), meta.ctime_nsec())
-    };
+        Some(format!("{}:{}:{}.{}", mtime_ns(meta), meta.len(), meta.ctime(), meta.ctime_nsec()))
+    }
     #[cfg(not(unix))]
-    let changed = "";
-    format!("{}:{}:{changed}", mtime_ns(meta), meta.len())
+    {
+        let _ = meta;
+        None
+    }
 }
 
 pub(crate) fn mtime_ns(meta: &Metadata) -> i64 {
@@ -190,10 +193,16 @@ pub(crate) fn mtime_ns(meta: &Metadata) -> i64 {
         .map_or(0, |d| d.as_nanos() as i64)
 }
 
-/// [`disk_stamp`] with the path. `None` without a file.
+/// [`disk_stamp`] with the path, or a content hash when the OS has no unforgeable change time.
+/// `None` without a file.
 fn file_stamp(repo_root: &Path, rel_path: &str) -> Option<String> {
-    let meta = std::fs::metadata(repo_root.join(rel_path)).ok()?;
-    Some(format!("{rel_path}:{}", disk_stamp(&meta)))
+    let abs = repo_root.join(rel_path);
+    let meta = std::fs::metadata(&abs).ok()?;
+    let stamp = match disk_stamp(&meta) {
+        Some(stamp) => stamp,
+        None => blake3::hash(&std::fs::read(&abs).ok()?).to_hex().to_string(),
+    };
+    Some(format!("{rel_path}:{stamp}"))
 }
 
 /// The files that [`index_repository`] reads.
@@ -272,7 +281,7 @@ fn discover_files(repo_root: &Path, opts: &IndexOptions) -> RepoFiles {
             abs_path: abs,
             lang,
             mtime_ns: meta.as_ref().map_or(0, mtime_ns),
-            disk_stamp: meta.as_ref().map(disk_stamp),
+            disk_stamp: meta.as_ref().and_then(disk_stamp),
         });
     }
     out.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));

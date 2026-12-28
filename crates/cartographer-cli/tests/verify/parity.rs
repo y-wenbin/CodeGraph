@@ -234,7 +234,11 @@ pub fn page_data(html: &str) -> Value {
 fn the_offline_page_has_the_symbols_and_links_of_the_graph() {
     for fixture in ["polyglot", "product-demo"] {
         let mut project = Project::fixture(fixture);
-        project.write("web/odd <b>&\"'.tsx", "export function Odd() { return <button aria-label=\"<img src=x onerror=alert(1)>\">x</button>; }\n");
+        #[cfg(unix)]
+        let odd_path = "web/odd <b>&\"'.tsx";
+        #[cfg(not(unix))]
+        let odd_path = "web/odd [b]&'.tsx";
+        project.write(odd_path, "export function Odd() { return <button aria-label=\"<img src=x onerror=alert(1)>\">x</button>; }\n");
         let store = project.store();
         let data = page_data(&render_offline_html(&store, "t").unwrap());
         let nodes: Vec<&str> = data["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();

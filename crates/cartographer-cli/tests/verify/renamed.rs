@@ -280,6 +280,8 @@ fn notes_about_project_files_survive_a_rename() {
     project.ask("link_nodes", link).unwrap();
     project.ask("annotate", json!({ "target_id": "dom::.codegraph", "body": "Owned by payments" })).unwrap();
 
+    // Release the cached SQLite connection before renaming the folder (Windows locks open DB files)
+    project.session = project.second_session(false);
     fs::rename(project.root.join(".codegraph"), project.root.join(".cartographer")).unwrap();
     let store = project.store();
     let notes = rows(&store, "SELECT target_id || ' ' || body FROM annotations JOIN communities ON communities.id = target_id");

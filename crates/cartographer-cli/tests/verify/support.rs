@@ -48,7 +48,7 @@ impl Project {
 
     fn open(dir: TempDir, root: PathBuf) -> Self {
         fs::create_dir_all(&root).unwrap();
-        let root = root.canonicalize().unwrap();
+        let root = canonical(&root);
         let home = dir.path().join("home");
         let session = McpSession::new(root.clone(), false, StorageMode::Local, home, None);
         Self { dir, root, session }
@@ -244,7 +244,18 @@ pub fn write(root: &Path, path: &str, text: impl AsRef<[u8]>) {
 }
 
 pub fn git(root: &Path, args: &[&str]) -> String {
-    let who = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"];
+    let who = [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "protocol.file.allow=always",
+        "-c",
+        "core.autocrlf=false",
+    ];
     let out = Command::new("git").args(who).args(args).current_dir(root).output().unwrap();
     assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8_lossy(&out.stdout).trim().to_string()
@@ -257,10 +268,21 @@ pub fn commit(root: &Path, message: &str) -> String {
     git(root, &["rev-parse", "HEAD"])
 }
 
+pub fn canonical(path: &Path) -> PathBuf {
+    let path = path.canonicalize().unwrap();
+    #[cfg(windows)]
+    if let Some(stripped) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        if !stripped.starts_with("UNC\\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    path
+}
+
 /// Asked when the test runs, like [`program`]: `env!` names the folder of the build, which is another one after
 /// `target` was copied.
 pub fn workspace_root() -> PathBuf {
-    Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..").canonicalize().unwrap()
+    canonical(&Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../.."))
 }
 
 /// The built `the-cartographer`. Older versions of cargo name it only to the compiler.
@@ -322,7 +344,7 @@ impl Device {
     }
 
     pub fn path(&self, rel: &str) -> PathBuf {
-        self.dir.path().canonicalize().unwrap().join(rel)
+        canonical(self.dir.path()).join(rel)
     }
 
     pub fn home(&self) -> PathBuf {

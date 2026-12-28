@@ -97,9 +97,19 @@ pub fn default_cartographer_home() -> PathBuf {
     })
 }
 
+fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(stripped) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        if !stripped.starts_with("UNC\\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    path
+}
+
 /// The path without links and `..`, or as it is when nothing is there.
 pub(crate) fn canonical(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    path.canonicalize().map(strip_verbatim_prefix).unwrap_or_else(|_| path.to_path_buf())
 }
 
 pub(crate) fn repo_name(root: &Path) -> &str {
@@ -124,6 +134,7 @@ impl RepoRoot {
     pub fn locate(path: &Path) -> Result<Self> {
         let path = path
             .canonicalize()
+            .map(strip_verbatim_prefix)
             .map_err(|_| anyhow!("`{}` does not exist", path.display()))?;
         let root = find_repo_root(&path);
         if is_too_broad_to_index(&root) {

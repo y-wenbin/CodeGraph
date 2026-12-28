@@ -108,7 +108,8 @@ fn a_rename_is_a_deletion_and_an_addition() {
 fn a_submodule_does_not_break_it() {
     let module = repo();
     let mut project = repo();
-    project.git(&["submodule", "add", "-q", module.root.to_str().unwrap(), "vendor/module"]);
+    let module_path = module.root.to_string_lossy().replace('\\', "/");
+    project.git(&["submodule", "add", "-q", &module_path, "vendor/module"]);
     project.commit("add a module");
     let report = compare(&mut project, "HEAD~1");
     assert_eq!(report.added_files, [".gitmodules", "vendor/module"]);
@@ -124,7 +125,8 @@ fn a_shallow_clone_without_the_common_commit_is_an_error() {
     project.write("src/a.ts", "export function first() { return 2; }\n");
     project.commit("theirs");
     let clone = tempdir().unwrap();
-    let url = format!("file://{}", project.root.display());
+    let raw = project.root.to_string_lossy().replace('\\', "/");
+    let url = if raw.starts_with('/') { format!("file://{raw}") } else { format!("file:///{raw}") };
     git(clone.path(), &["clone", "-q", "--depth", "1", "--no-single-branch", "-b", "work", &url, "."]);
     let error = generate_pr_walkthrough(clone.path(), &fresh_index(clone.path()), "origin/main").unwrap_err();
     assert!(error.to_string().contains("fetch"), "{error}");
@@ -132,14 +134,25 @@ fn a_shallow_clone_without_the_common_commit_is_an_error() {
 
 #[test]
 fn file_names_are_no_markup() {
-    let names = ["a`b.ts", "a|b.ts", "<script>x<!--.ts", "a](javascript:x).ts", "a\n## b.ts", "*_~&lt;.ts"];
+    #[cfg(unix)]
+    let (names, check_file, expected_escaped): (&[&str], &str, &[&str]) = (
+        &["a`b.ts", "a|b.ts", "<script>x<!--.ts", "a](javascript:x).ts", "a\n## b.ts", "*_~&lt;.ts"],
+        "main:a|b.ts",
+        &[r"a\`b.ts", r"a\|b.ts", r"\<script\>", r"a\](javascript", r"a ## b.ts", r"\*\_\~\&lt;"],
+    );
+    #[cfg(not(unix))]
+    let (names, check_file, expected_escaped): (&[&str], &str, &[&str]) = (
+        &["a`b.ts", "a](b).ts", "a_~&lt;.ts", "a[b](c).ts"],
+        "main:a`b.ts",
+        &[r"a\`b.ts", r"a\](b).ts", r"a\_\~\&lt;.ts", r"a\[b\](c).ts"],
+    );
     let mut project = Project::new(&[("main.ts", "export function run() {}\n")]);
     project.git(&["init", "-q", "-b", "main"]);
     for name in names {
         project.write(name, "export const same = 1;\n");
     }
     project.commit("start");
-    let old_version = project.git(&["rev-parse", "main:a|b.ts"]);
+    let old_version = project.git(&["rev-parse", check_file]);
     for name in names {
         project.write(name, "import { run } from './main';\nexport function go() { run(); }\n");
     }
@@ -150,7 +163,7 @@ fn file_names_are_no_markup() {
     let report = compare(&mut project, "HEAD~1");
     assert!(has_reason(&report, "base_files_unread"), "{report:?}");
     let line = report.markdown.lines().find(|line| line.contains("could not be read")).unwrap();
-    for escaped in [r"a\`b.ts", r"a\|b.ts", r"\<script\>", r"a\](javascript", r"a ## b.ts", r"\*\_\~\&lt;"] {
+    for escaped in expected_escaped {
         assert!(line.contains(escaped), "{escaped}: {line}");
     }
     assert!(!report.markdown.lines().any(|line| line.starts_with("## b.ts")), "{}", report.markdown);
