@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/images/the-cartographer-banner-zh.png" alt="The Cartographer：免费、不绑定任何系统、本地运行的知识图谱，供你和智能体共用" width="100%">
+  <img src="docs/assets/images/the-cartographer-banner-zh.png" alt="The Cartographer：面向你与 AI 编程助手的免费、平台无关、本地优先知识图谱" width="100%">
 </p>
 
 <p align="center">
@@ -11,215 +11,205 @@
   <a href="LICENSE-MIT"><img alt="许可证：MIT 或 Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-2a49c9"></a>
 </p>
 
-**当前语言：**
-
-<table>
-  <tr>
-    <th width="150" align="center">🌐</th>
-    <th width="350" align="center"><a href="README.md">English</a></th>
-    <th width="350" align="center"><strong>简体中文</strong></th>
-    <th width="350" align="center"><a href="README_JA.md">日本語</a></th>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="docs/assets/images/the-cartographer-cover.png" alt="Explorer 封面：在深色和浅色主题下展示 Ring、Web 与 Impact 视图" width="100%">
+<p align="left">
+  <strong>🌐 语言：</strong>
+  <a href="README.md">English</a>
+  <strong>简体中文</strong>
+  <a href="README_JA.md">日本語</a>
+  <br>
+  <strong>📖 页面导航：</strong>
+  <a href="#演示">演示</a> ·
+  <a href="#简介">简介</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#使用场景">使用场景</a> ·
+  <a href="#工作原理">工作原理</a> ·
+  <a href="#许可证">许可证</a>
+  <br>
+  <strong>📚 文档链接：</strong>
+  <a href="docs/quickstart_ZH.md">快速入门</a> ·
+  <a href="docs/explorer.md">Explorer</a> ·
+  <a href="docs/cli-reference.md">CLI</a> ·
+  <a href="docs/mcp-reference.md">MCP 工具</a> ·
+  <a href="docs/configuration.md">配置</a> ·
+  <a href="docs/troubleshooting.md">故障排查</a>
 </p>
 
-**目录**
+<br>
 
-<table>
-  <tr>
-    <th width="200" align="center">本页导航</th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-    <th width="200" align="center"></th>
-  </tr>
-  <tr>
-    <td align="center"><a href="#简介">简介</a></td>
-    <td align="center"><a href="#效果演示">效果演示</a></td>
-    <td align="center"><a href="#快速开始">快速开始</a></td>
-    <td align="center"><a href="#使用场景">使用场景</a></td>
-    <td align="center"><a href="#工作原理">工作原理</a></td>
-    <td align="center"><a href="#许可证">许可证</a></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>重要文档</strong></td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center"></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/configuration.md">配置指南</a></td>
-    <td align="center"><a href="docs/explorer.md">Explorer</a></td>
-    <td align="center"><a href="docs/cli-reference.md">命令行</a></td>
-    <td align="center"><a href="docs/mcp-reference.md">MCP 工具</a></td>
-    <td align="center"><a href="docs/troubleshooting.md">故障排查</a></td>
-    <td align="center"><a href="docs/quickstart_ZH.md">快速入门</a></td>
-  </tr>
-</table>
+---
+
+# 演示
+
+https://github.com/user-attachments/assets/c9fe22c7-f292-4b77-9b95-7355b6362110
+
+<p align="center"><a href="docs/assets/video/the-cartographer-walkthrough-zh.mp4">观看中文字幕完整演示视</a></p>
+
+<br>
 
 ---
 
 # 简介
 
-**The Cartographer 是免费、不绑定任何系统、本地运行的知识图谱，供你和智能体共用。**
+**The Cartographer 是一款面向你与 AI 编程助手的免费、平台无关、本地优先知识图谱工具。**
 
-构建一个产品从来不只是读懂代码本身——我们还需要把外部系统的上下文与知识融会贯通，比如工单系统、设计稿、原型和关键的架构决策。
+做产品从来不只是读懂代码——真正的上下文往往散落在需求工单、设计稿、原型和架构决策里。当这些信息彼此割裂时，无论是开发者还是 AI 助手，都只能靠猜来判断模块之间怎么关联、改一行代码会影响到哪里。
 
-把这些产品背景和代码连接起来之后，无论是开发者还是 AI 编程智能体，都能在动笔修改之前看清：这段代码属于哪个产品功能、上下游依赖是什么、改动后会波及哪些界面和测试。
+The Cartographer 只需读取一次代码仓库，就能把整个项目的脉络绘成一张地图，并在本地 SQLite 图谱中持续保持最新。
 
-The Cartographer 读取你的代码库，为它画出一张地图，并把这张地图保存在本地的 SQLite 图谱中，随代码保持更新。
+<br>
 
-## The Cartographer 有什么不同？
+## 为什么与众不同
 
-**免费。** The Cartographer 以 MIT 或 Apache-2.0 许可证开源，不需要注册账号。
+1. **打通“产品到代码”的完整链路，而不只是代码搜索**
+   大多数工具只停留在函数和导入关系。如果你的团队使用设计工具和工单系统，The Cartographer 能把一个功能的完整垂直切片串起来：
+   ```text
+   工单 → 功能 → 设计稿 → 按钮 → 处理函数 → 路由 → 服务层 → 数据表或事件 → 端到端测试
+   ```
+   如果你只关注代码本身，它会自动跳过产品层，零配置构建纯粹的代码图谱。
 
-**不绑定任何系统。** 它努力适配你现有的产品研发环境，而不是让你改变习惯去迁就它。它支持 16 种语言，并可作为插件接入你常用的 AI 工具：Claude Code、Google Antigravity、Codex CLI、Cursor、OpenCode、DeepSeek Harness，或任何支持 MCP / 命令行的智能体。
+2. **对把握程度与盲区保持彻底坦诚**
+   每条连线都记录来源（语法树、框架规则、Git 历史、产品清单或 Agent 备注）。只有源码明确证明目标时才标记为*确定*；证据不足则标为*推断*，或直接记入未解析列表并写明原因，每次回复也都会交代哪些内容被截断或未能完整读取。
 
-如果你正在做完整产品，并且用到了工单管理和设计工具，The Cartographer 可以把一条功能链路从头连到尾：
+3. **100% 本地免费，同时服务开发者与 AI 助手**
+   单个原生可执行文件 + 一个本地 SQLite 文件，无云端、零遥测，MIT / Apache-2.0 双许可开源。支持 16 种语言与主流 AI 工具（19 个 MCP 工具，单次回复 ≤ 24,000 字符），自带可视化 Explorer 与 CI 依赖门禁 `the-cartographer check`。
 
-```text
-工单 → 功能 → 设计稿 → 按钮 → 处理函数 → 路由 → 服务 → 数据表或事件 → E2E 测试
-```
-
-如果你只处理纯代码项目，The Cartographer 会自动略过上面这些外围层，安静地为你构建一张纯粹的代码图谱。
-
-**本地运行。** 它只有一个原生可执行文件和一个本地 SQLite 数据库——不需要云服务，也没有任何遥测。所有工作都保存在本地。
-
-**供你和智能体共用。** 智能体、人和 CI 使用同一张图谱。智能体通过 MCP（支持 stdio 与 HTTP，共 19 个工具）提问，得到精简的 JSON，每次回答最多 24,000 个字符；你可以通过内置的 Explorer 可视化浏览整个项目；CI 则用 `the-cartographer check` 在合并前拦下违规依赖。
-
-**每条连线都说明有多确定。** 连线会记录自己的来源：语法树、框架规则、git 历史、产品清单，或智能体留下的笔记。只有源代码能说明某个名称在那里指的是什么，调用连线才算确定。证据不足的会标为推测，或者干脆不连，并连同原因记为未解析。
-
-**回答会说明缺了什么。** 每个回答都会告诉你：它如何匹配你问的名称，结果有没有被截短、为什么，以及哪些文件没能完整读取。它给出的是事实和总数，改动是否安全仍由你判断。
-
-<table>
-  <tr>
-    <th width="260" align="center">作者寄语</th>
-    <th width="940" align="left"></th>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/assets/images/creator-avatar.png" alt="y-wenbin" width="84"><br><a href="https://github.com/y-wenbin">y-wenbin</a></td>
-    <td><em>“The Cartographer 最初是我为了自己日常开发做的工具，后来决定将它开源。希望它能真正帮到你，让产品开发的过程更顺手、更安心。The Cartographer 在构思上受到过 <a href="https://github.com/Graphify-Labs/graphify">Graphify</a> 和 <a href="https://github.com/tt-a1i/archify">Archify</a> 等 GitHub 项目的启发，但在具体实现和取舍上有所不同。非常建议你也去看看它们的仓库，按自己的场景选择最合适的工具。最后，我在做产品这件事上仍在不断学习和摸索，非常欢迎任何坦诚、有建设性的反馈，一起把 The Cartographer 打磨得更好！”</em></td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <th width="260" align="center">雪鸮</th>
-    <td width="940" align="left">在因纽特人的传统里，雪鸮（<em>ukpik</em>）常被说成是引路者，也是智慧的守护者。我希望这个工具也能这样：安静地陪在你和智能体身边，看得见全貌，帮你们找到路。</td>
-  </tr>
-  <tr>
-    <th width="260" align="center">名字的由来</th>
-    <td width="940" align="left">Cartographer 是绘制地图的人。这个项目从一开始做的就是这件事：把代码库，连同它周围的产品、设计和工单，画成一张人和智能体都能读懂的地图。地图不会替你走路。它让你看到自己在哪里、什么和什么相连，以及动了一处会牵动哪些地方。</td>
-  </tr>
-</table>
+<br>
 
 ---
 
-# 效果演示
+## 作者寄语
 
-<p align="center">
-  <a href="docs/assets/video/the-cartographer-walkthrough-zh.mp4">
-    <img src="docs/assets/gifs/impact.gif" alt="在 Explorer 中查找并选中一个符号，再打开 Impact，查看受影响的符号和需要运行的测试" width="100%">
-  </a>
-</p>
-
-<p align="center"><a href="docs/assets/video/the-cartographer-walkthrough-zh.mp4">观看完整演示视频（78 秒，中文字幕，无声音）</a></p>
-
-## 亲自浏览你的图谱
-
-Explorer 直接打包在 `the-cartographer` 可执行文件里，不需要另外安装。打开后首先是 Start 页，上面有三个问题：这个功能做了什么？改了这里会影响什么？这个分支改了什么？选一个，就会进入能回答它的视图。
-
-Flow、Impact 和 Changes 都以一句话的结论开头。以示例应用的 Pay Now 按钮为例，Flow 会显示：*“Pay Now reaches 3 functions across 2 packages, requests POST /api/orders, writes to orders, reads inventory and publishes order.created.”*（经过两个包里的 3 个函数，请求 `POST /api/orders`，写入 `orders`，读取 `inventory`，并发布 `order.created`。）
-
-地图会画出每一个符号，有三种布局可以切换：**Ring（环形图）**看依赖关系，**Web（网状图）**看模块聚合，**Tree（树状图）**看层级支撑。
-
-<p align="center"><img src="docs/assets/gifs/map.gif" alt="地图在 Ring、Web 与 Tree 三种布局之间平滑切换" width="100%"></p>
-
-<table>
+<table width="100%">
   <tr>
-    <th width="260" align="left">视图</th>
-    <th width="940" align="left">回答的问题</th>
-  </tr>
-  <tr>
-    <td><strong>Start</strong></td>
-    <td>你想了解什么？</td>
-  </tr>
-  <tr>
-    <td><strong>Map</strong></td>
-    <td>这个代码库是怎么组织起来的？</td>
-  </tr>
-  <tr>
-    <td><strong>Data</strong></td>
-    <td>每张数据表或事件由谁读、由谁写？</td>
-  </tr>
-  <tr>
-    <td><strong>Product</strong></td>
-    <td>每个功能都有设计稿、实现和测试吗？</td>
-  </tr>
-  <tr>
-    <td><strong>Health</strong></td>
-    <td>哪些地方比较脆弱？</td>
-  </tr>
-  <tr>
-    <td><strong>Changes</strong></td>
-    <td>这次改动给结构带来了什么变化？</td>
-  </tr>
-  <tr>
-    <td><strong>Links</strong></td>
-    <td>这个符号直接连着哪些上下游？</td>
-  </tr>
-  <tr>
-    <td><strong>Flow</strong></td>
-    <td>运行时一步步发生了什么？</td>
-  </tr>
-  <tr>
-    <td><strong>Impact</strong></td>
-    <td>改了这里，可能会影响什么？</td>
+    <td width="22%" align="center"><img src="docs/assets/images/creator-avatar.png" alt="y-wenbin" width="84"><br><a href="https://github.com/y-wenbin">y-wenbin</a></td>
+    <td width="78%" align="left"><em>“The Cartographer 最初只是我写给自己用的小工具，后来决定开源，希望能帮到你，让产品开发更顺手一些。它的灵感来自 <a href="https://github.com/Graphify-Labs/graphify">Graphify</a> 和 <a href="https://github.com/tt-a1i/archify">Archify</a>，不过在实现思路上有所不同，建议你也去看看它们的仓库，挑最适合自己工作流的工具。我自己在做产品方面还在不断学习，非常欢迎大家提出建设性的反馈！”</em></td>
   </tr>
 </table>
+
+<br>
+
+### 名字与标志的由来
+
+- **雪鸮（*ukpik*）：** 在因纽特文化中，雪鸮象征着安静的向导与智慧的守护者。我希望能让这个工具扮演这样的角色——静静陪在你和 AI 助手身旁，俯瞰全局，帮你找到方向。
+- **The Cartographer（制图师）：** 制图师负责绘制地图。地图不会替你走完旅程，但它会清楚地告诉你现在身在何处、各处如何相连，以及挪动一处会牵动什么。
+
+<br>
+
+---
+
+## 支持的语言（16 种）
+
+<table width="100%">
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="TypeScript" src="https://github.com/user-attachments/assets/4389b910-0ff5-47ee-874d-2b52ef0ee5f2" /><br><strong>TypeScript</strong><br><sub><code>.ts</code> <code>.tsx</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="JavaScript" src="https://github.com/user-attachments/assets/1ddbbb22-6fac-4772-b005-73c6378511e6" /><br><strong>JavaScript</strong><br><sub><code>.js</code> <code>.jsx</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Java" src="https://github.com/user-attachments/assets/1851a1e8-c6ff-400b-a20e-ac6d4797dbfc" /><br><strong>Java</strong><br><sub><code>.java</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Python" src="https://github.com/user-attachments/assets/4688d7fc-a5b3-4c75-9d9c-2c7e5971b66b" /><br><strong>Python</strong><br><sub><code>.py</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Go" src="https://github.com/user-attachments/assets/e780653e-3e7c-43fd-b9d0-59aaff1615f3" /><br><strong>Go</strong><br><sub><code>.go</code></sub></td>
+  </tr>
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="Rust" src="https://github.com/user-attachments/assets/76cb2552-052a-4ea5-ae32-0ab7f5ac1809" /><br><strong>Rust</strong><br><sub><code>.rs</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="R" src="https://github.com/user-attachments/assets/7a205700-f692-4666-8d93-c090c1be6ad0" /><br><strong>R</strong><br><sub><code>.r</code> <code>.R</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="C++" src="https://github.com/user-attachments/assets/6f8449f9-3202-41df-8a2d-cbdc8b87d723" /><br><strong>C++</strong><br><sub><code>.cpp</code> <code>.hpp</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="C" src="https://github.com/user-attachments/assets/547c0ba3-2005-4276-8127-b560d4b7cf17" /><br><strong>C</strong><br><sub><code>.c</code> <code>.h</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="C#" src="https://github.com/user-attachments/assets/c9c7274f-6340-4d9f-a72c-ffa419f93fdb" /><br><strong>C#</strong><br><sub><code>.cs</code></sub></td>
+  </tr>
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="Swift" src="https://github.com/user-attachments/assets/0be191cd-0e0b-45a7-9b51-c9cb27a35478" /><br><strong>Swift</strong><br><sub><code>.swift</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="MATLAB" src="https://github.com/user-attachments/assets/4aac14f7-0448-419d-8e79-1890382efee1" /><br><strong>MATLAB</strong><br><sub><code>.m</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Ruby" src="https://github.com/user-attachments/assets/4514ab42-13a7-4d13-a52e-dfe5bc68517a" /><br><strong>Ruby</strong><br><sub><code>.rb</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="Kotlin" src="https://github.com/user-attachments/assets/07a13790-e7cb-47b8-9020-f035d80c2b77" /><br><strong>Kotlin</strong><br><sub><code>.kt</code> <code>.kts</code></sub></td>
+    <td width="20%" align="center"><img height="32" alt="PHP" src="https://github.com/user-attachments/assets/a38c80d0-e9b7-4d23-ab4f-f9ce63b85763" /><br><strong>PHP</strong><br><sub><code>.php</code></sub></td>
+  </tr>
+  <tr>
+    <td width="20%" align="center"><img height="32" alt="Rattle" src="https://github.com/user-attachments/assets/f9d84b7a-d87b-446c-bf8a-972574bcb3ec" /><br><strong>Rattle</strong><br><sub><code>.rt</code></sub></td>
+    <td width="20%"></td>
+    <td width="20%"></td>
+    <td width="20%"></td>
+    <td width="20%"></td>
+  </tr>
+</table>
+
+<br>
+
+---
+
+## 亲自浏览可视化图谱
+
+Explorer 直接编译在 `the-cartographer` 二进制中，无需额外安装。打开后的起始页提供三个入口问题（*这个功能做了什么？*、*改这里会影响什么？*、*当前分支改了什么结构？*），点选即可直达对应视图。
+
+**Flow**、**Impact** 和 **Changes** 视图都会先用一句话给出结论。以示例应用中的 *Pay Now* 按钮为例，Flow 会总结道：*“Pay Now 经过 2 个包中的 3 个函数，请求 POST /api/orders，写入 orders，读取 inventory，并发布 order.created 事件。”*
+
+**Map** 视图会绘制仓库中的每个符号，并支持三种布局自由切换：**Ring**（依赖关系）、**Web**（模块聚类）和 **Tree**（层级结构）。
+
+<br>
+
+<p align="center"><img src="docs/assets/gifs/map.gif" alt="Explorer 地图在 Ring、Web 和 Tree 三种布局之间平滑切换" width="100%"></p>
+
+<br>
+
+<table width="100%">
+  <tr>
+    <th width="22%" align="left">视图</th>
+    <th width="78%" align="left">解答的问题</th>
+  </tr>
+  <tr><td><strong>Start</strong></td><td>你想了解什么？</td></tr>
+  <tr><td><strong>Map</strong></td><td>整个代码库是如何组织的？</td></tr>
+  <tr><td><strong>Data</strong></td><td>每张数据表或事件分别被谁读写？</td></tr>
+  <tr><td><strong>Product</strong></td><td>每个功能是否都有对应的设计稿、实现和测试？</td></tr>
+  <tr><td><strong>Health</strong></td><td>代码库中哪些地方比较脆弱？</td></tr>
+  <tr><td><strong>Changes</strong></td><td>当前分支对整体结构带来了哪些变化？</td></tr>
+  <tr><td><strong>Links</strong></td><td>与这个符号直接相连的节点有哪些？</td></tr>
+  <tr><td><strong>Flow</strong></td><td>一步步的执行链路是怎样的？</td></tr>
+  <tr><td><strong>Impact</strong></td><td>如果修改这里，可能会波及哪些地方？</td></tr>
+</table>
+
+<br>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/explorer-ring-dark.png">
-    <img src="docs/assets/images/explorer-ring-light.png" alt="Explorer 环形视图展示全部符号与跨文件依赖" width="100%">
+    <img src="docs/assets/images/explorer-ring-light.png" alt="Explorer Ring 布局展示所有符号与跨文件依赖" width="100%">
   </picture>
 </p>
 
-每个视图的说明和快捷键请见 [Explorer 指南](docs/explorer.md)（英文）。
+完整视图说明和快捷键请查看 [Explorer 指南](docs/explorer.md)。
+
+<br>
 
 ---
 
 # 快速开始
 
-**之前用的是 CodeGraph？** 这是同一个项目，只是换了名字，你现有的配置可以继续使用。具体变化请看[从 CodeGraph 迁移](docs/migrating-from-codegraph.md)（英文）。
+> **之前在用 CodeGraph？** 这是同一个项目的新名字，现有配置会继续生效。变更详情请见 [从 CodeGraph 迁移](docs/migrating-from-codegraph.md)。
 
-### 一键接入编程智能体
+<br>
 
-点一下即可，无需预先安装（需要 Node.js 18 或更高版本）：
+### 添加到你的 AI 编程助手
 
-<a href="https://cursor.com/en/install-mcp?name=the-cartographer&amp;config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB5LXdlbmJpbi90aGUtY2FydG9ncmFwaGVyQGxhdGVzdCIsIm1jcCJdfQ=="><img alt="将 The Cartographer 添加到 Cursor" src="https://cursor.com/deeplink/mcp-install-dark.svg" height="28"></a>
-<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522the-cartographer%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540y-wenbin%252Fthe-cartographer%2540latest%2522%252C%2522mcp%2522%255D%257D"><img alt="在 VS Code 中安装 The Cartographer" src="https://img.shields.io/badge/VS%20Code-Install%20The%20Cartographer-2a49c9?style=for-the-badge" height="28"></a>
+一键配置，无需预装（需要 Node.js 18 及以上）：
 
-也可以把下面这段话直接发给任意编程智能体：
+<a href="https://cursor.com/en/install-mcp?name=the-cartographer&amp;config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB5LXdlbmJpbi90aGUtY2FydG9ncmFwaGVyQGxhdGVzdCIsIm1jcCJdfQ=="><img alt="添加到 Cursor" src="https://cursor.com/deeplink/mcp-install-dark.svg" height="28"></a>
+<a href="https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522the-cartographer%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540y-wenbin%252Fthe-cartographer%2540latest%2522%252C%2522mcp%2522%255D%257D"><img alt="安装到 VS Code" src="https://img.shields.io/badge/VS%20Code-Install%20The%20Cartographer-2a49c9?style=for-the-badge" height="28"></a>
+
+或者直接将下面这段话粘贴给你的 AI 助手：
 
 ```text
-请帮我安装 The Cartographer。运行：npx -y @y-wenbin/the-cartographer setup --harness auto --scope global
-告诉我它改动了哪些文件。如果有文件未被改动，把它输出的配置片段给我看，并在编辑该文件前先征求我的同意。
-最后提醒我重启智能体以加载 The Cartographer。
+帮我安装 The Cartographer。运行：npx -y @y-wenbin/the-cartographer setup --harness auto --scope global
+告诉我它修改了哪些文件；如果有文件未自动修改，把打印出的配置片段展示给我，并在修改前先询问我。
+最后提醒我重启当前助手以加载 The Cartographer。
 ```
 
-<p align="center"><img src="docs/assets/gifs/install.gif" alt="让编程智能体安装 The Cartographer：它运行 the-cartographer setup，再由 the-cartographer doctor 报告版本 0.3.0、状态 ok" width="90%"></p>
+<br>
 
-<table>
+<p align="center"><img src="docs/assets/gifs/install.gif" alt="让 AI 编程助手自动运行 setup 和 doctor 安装 The Cartographer" width="90%"></p>
+
+<br>
+
+<table width="100%">
   <tr>
-    <th width="330" align="left">智能体</th>
-    <th width="870" align="left">以插件方式安装</th>
+    <th width="30%" align="left">AI 工具</th>
+    <th width="70%" align="left">插件 / 安装命令</th>
   </tr>
   <tr>
     <td>Claude Code</td>
@@ -227,7 +217,7 @@ Flow、Impact 和 Changes 都以一句话的结论开头。以示例应用的 Pa
   </tr>
   <tr>
     <td>OpenAI Codex</td>
-    <td><code>codex plugin marketplace add y-wenbin/the-cartographer</code>，然后在插件列表中安装 The Cartographer</td>
+    <td><code>codex plugin marketplace add y-wenbin/the-cartographer</code>，随后在插件列表中安装</td>
   </tr>
   <tr>
     <td>Cursor、VS Code / Copilot、Antigravity、OpenCode</td>
@@ -235,174 +225,138 @@ Flow、Impact 和 Changes 都以一句话的结论开头。以示例应用的 Pa
   </tr>
 </table>
 
-插件固定运行与它一同发布的那个 The Cartographer 版本，更新插件就能得到新版本。其他安装方式如何更新，请见[接入指南](docs/harnesses/README.md#getting-new-versions)（英文）。
+插件会固定运行对应发行版本，更新插件即可同步升级。其他安装方式的升级方法见 [Harness 指南](docs/harnesses/README.md#getting-new-versions)。
+
+<br>
 
 ### 1. 安装命令行工具
 
-所有安装脚本与启动器在解压前都会自动校验 GitHub Release 发布的 SHA-256 校验和。
+所有安装脚本在解压前都会校验 SHA-256 哈希值。
 
-**macOS 和 Linux（x64 / ARM64）**
-
+**macOS & Linux（x64 / ARM64）**
 ```sh
 curl -fsSL https://raw.githubusercontent.com/y-wenbin/the-cartographer/main/install.sh | sh
 ```
 
-**Windows（PowerShell，支持 x64 与 ARM64）**
-
+**Windows PowerShell（x64 / ARM64）**
 ```powershell
 irm https://raw.githubusercontent.com/y-wenbin/the-cartographer/main/install.ps1 | iex
 ```
 
-**免预装直接通过 `npx` 运行**
-
+**免安装直接运行（`npx`）**
 ```sh
 npx -y @y-wenbin/the-cartographer doctor
 ```
 
-**从源码构建**（需要 Rust 1.80+、Node 20+ 和 `pnpm`）
-
+**从源码构建**（需要 Rust 1.80+、Node 20+、`pnpm`）
 ```sh
 git clone https://github.com/y-wenbin/the-cartographer.git
 cd the-cartographer
-pnpm --dir packages/explorer-ui install
-pnpm --dir packages/explorer-ui build
+pnpm --dir packages/explorer-ui install && pnpm --dir packages/explorer-ui build
 cargo install --path crates/cartographer-cli
 ```
 
-安装完成后检查一下环境：
-
+检查安装状态：
 ```sh
 the-cartographer doctor
 ```
 
+<br>
+
 ### 2. 建立索引并打开 Explorer
 
-直接告诉你的智能体：
-
+直接对 AI 助手说：
 ```text
 用 The Cartographer 为这个项目构建知识图谱，然后打开 Explorer。
 ```
 
-<p align="center"><img src="docs/assets/gifs/quickstart.gif" alt="让编程智能体构建知识图谱：它运行 the-cartographer index，再启动 Explorer，先打开 Start 页面，然后显示 Ring 地图" width="90%"></p>
+<br>
 
-也可以自己运行：
+<p align="center"><img src="docs/assets/gifs/quickstart.gif" alt="构建知识图谱并启动 Explorer" width="90%"></p>
 
+<br>
+
+或手动执行：
 ```sh
 cd /path/to/your/repo
 the-cartographer index
 the-cartographer serve
 ```
 
-在浏览器打开 <http://127.0.0.1:7420>。The Cartographer 会生成 `.cartographer/graph.db`，并自动将其写入 `.git/info/exclude`，不会弄脏 `git status`。旁边的 `graph.db.lock` 是正常文件，用来防止两个程序同时改动你的笔记。
+在浏览器打开 <http://127.0.0.1:7420>。索引保存在 `.cartographer/graph.db`，并自动写入 `.git/info/exclude` 保持 `git status` 干净（旁边的 `graph.db.lock` 用于防止并发写入备注）。如果只通过 AI 助手使用，也可以跳过 `index`——首次提问时会自动构建索引。
 
-如果你只通过智能体使用，可以不运行 `the-cartographer index`。第一次提问时会自动建立索引，在非常大的代码库里可能需要一分钟或更久。
+<br>
 
-### 3. 连接你的编程智能体
+### 3. 连接 AI 助手并提出第一个问题
 
-如果已经用上面的方式一键接入，可以跳过这一步。否则，让 The Cartographer 自动识别并接入本机已安装的智能体工具（保留原有配置）：
+若未使用上方的一键安装，可自动检测并配置本机已安装的 AI 工具（加 `--dry-run` 可先预览变动）：
 
 ```sh
 the-cartographer setup --harness auto --scope global
 ```
 
-想先预览改动可以加上 `--dry-run`。也可以单独指定工具：
-
-- **Claude Code**：`claude mcp add --scope user the-cartographer -- the-cartographer mcp`（或运行 `the-cartographer setup --harness claude-code --scope global`，直接安全合并到 `~/.claude.json`）
-- **Google Antigravity / Codex / Cursor / VS Code / OpenCode / DeepSeek Harness**：详见[接入指南](docs/harnesses/README.md)（英文）
-
-### 4. 问第一个问题
-
-把下面这段话直接发给你的智能体：
+*（各工具的单独配置见 [Harness 指南](docs/harnesses/README.md)。）* 接着可以这样提问：
 
 ```text
-用 The Cartographer 说明这个代码库是怎么组织的。
-然后告诉我改动风险最大的三个符号，以及原因。
+用 The Cartographer 介绍一下这个仓库的整体结构，并列出改动风险最高的三个符号及原因。
 ```
 
-如果你想花十分钟跟着示例应用跑通全部流程并加上第一条 CI 规则，请看[完整快速入门](docs/quickstart_ZH.md)。
+想用示例项目 10 分钟完整体验一遍图谱与 CI 规则？请看 [快速入门指南](docs/quickstart_ZH.md)。
+
+<br>
 
 ---
 
 # 使用场景
 
-### 你平时最常问的问题是什么？
+### The Cartographer 擅长解决什么问题？
 
-<table>
+<table width="100%">
   <tr>
-    <th width="510" align="left">你的问题</th>
-    <th width="210" align="center">文本搜索</th>
-    <th width="240" align="center">语言服务器</th>
-    <th width="240" align="center">The Cartographer</th>
+    <th width="46%" align="left">你想知道的问题</th>
+    <th width="18%" align="center">文本搜索</th>
+    <th width="18%" align="center">语言服务器 (LSP)</th>
+    <th width="18%" align="center">The Cartographer</th>
   </tr>
-  <tr>
-    <td>这个名字出现在哪里？</td>
-    <td align="center">✓</td>
-    <td align="center">✓</td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>谁调用了这个函数？</td>
-    <td align="center">部分</td>
-    <td align="center">✓</td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>改完之后该跑哪些测试？</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>哪个按钮会触发这段代码？</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>一次点击会读写哪些表或事件？</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>这个工单涉及哪些代码？</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>CI 能拦下不允许的依赖吗？</td>
-    <td align="center"></td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-  </tr>
-  <tr>
-    <td>能安全地全局重命名这个符号吗？</td>
-    <td align="center"></td>
-    <td align="center">✓</td>
-    <td align="center"></td>
-  </tr>
+  <tr><td>这个名称出现在哪里？</td><td align="center">✓</td><td align="center">✓</td><td align="center">✓</td></tr>
+  <tr><td>谁调用了这个函数？</td><td align="center">部分</td><td align="center">✓</td><td align="center">✓</td></tr>
+  <tr><td>这次改动之后应该跑哪些测试？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>哪个界面按钮触发了这段代码？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>一次点击会读写哪些表或事件？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>哪些代码属于这个需求工单？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>CI 能否拦截不合规范的依赖路径？</td><td align="center"></td><td align="center"></td><td align="center">✓</td></tr>
+  <tr><td>能否跨文件安全重命名符号？</td><td align="center"></td><td align="center">✓</td><td align="center"></td></tr>
 </table>
 
-The Cartographer 与编辑器相辅相成，而不是用来替代语言服务器。
+The Cartographer 与你的编辑器相辅相成，而不是用来替代语言服务器。
 
-### 从一次点击追踪到数据库
+<br>
+
+### 从按钮点击一路追踪到数据库
 
 ```sh
 the-cartographer trace-ux "Pay Now"
 ```
 
-<p align="center"><img src="docs/assets/gifs/trace-ux.gif" alt="Flow 视图依次播放七个步骤，从 Pay Now 按钮一路追踪到 orders 表与 order.created 事件" width="100%"></p>
+<p align="center"><img src="docs/assets/gifs/trace-ux.gif" alt="从 Pay Now 按钮经由 API 路由追踪到数据表与事件" width="100%"></p>
 
-一条命令就能看清从按钮出发，经过 `handlePay` → `POST /api/orders` → `saveOrderRecord` → `inventory` / `orders` / `order.created` 的完整链路，并一并列出关联的设计稿和 E2E 测试。
+一条命令即可串联 `Pay Now` → `handlePay` → `POST /api/orders` → `saveOrderRecord` → `inventory` / `orders` / `order.created`，同时列出关联的原型稿与端到端测试。
 
-### 给智能体恰到好处的上下文
+<br>
 
-编辑共享代码前，智能体先调用 `context_pack`，在它设定的 token 预算内获取调用方、接口契约、数据表、事件、批注和相关的产品上下文。
+### 为 AI 提供精准上下文与影响范围
 
-<p align="center"><img src="docs/assets/gifs/agent.gif" alt="询问修改 saveOrderRecord 之前需要了解什么：context_pack 返回调用方、数据表、事件、界面、功能和工单，并说明没有测试直接调用它" width="90%"></p>
+修改共享代码前，Agent 调用 `context_pack`，在指定的 Token 预算内一次性拿到调用方、接口契约、数据表、事件、架构备注与产品上下文。
 
-接着，`impact_analysis`（或 `the-cartographer impact`）列出哪些代码依赖它，以及哪些测试会经过它。它会沿着调用、导入、HTTP 路由和事件查找。下面是[示例应用](fixtures/product-demo)中 `saveOrderRecord` 的部分回答：
+<p align="center"><img src="docs/assets/gifs/agent.gif" alt="context_pack 返回 saveOrderRecord 的完整结构化上下文" width="90%"></p>
+
+<br>
+
+随后通过 `impact_analysis`（或 `the-cartographer impact`）沿调用链、导入、HTTP 路由和事件列出所有依赖方和可达测试：
+
+<p align="center"><img src="docs/assets/gifs/impact.gif" alt="在 Explorer 中查找符号并打开 Impact 视图查看受影响符号与需运行的测试" width="100%"></p>
+
+例如在[示例应用](fixtures/product-demo)中查询 `saveOrderRecord`：
 
 ```json
 "status": "partial",
@@ -419,15 +373,13 @@ the-cartographer trace-ux "Pay Now"
 }]
 ```
 
-受影响的符号默认只查到深度 3，回答里会写明；需要更多时可以加大深度。测试会一直查到深度 10，所以它能找到 API 另一端的浏览器测试，并列出中间的路径。每个列表默认最多 50 项，可以用 `limit` 调整；`totals` 始终是完整的数量。
+受影响符号默认追踪 3 层（超出时会明确提示），测试会追踪到 10 层以跨越 API 边界；列表默认最多返回 50 条，而 `totals` 始终保留完整总数。在本仓库随机抽取的 6 个符号中，完整阅读受影响文件的字符数是 `impact_analysis` 回复的 **6 到 70 倍**（其中 `detect_file_cycles` 为 **7.3 倍**）。
 
-这样的回答比它背后的代码短得多，但具体短多少，要看你问的是什么。在本代码库中，改动 `detect_file_cycles` 会影响 8 个文件，它们的全文总长度是列出它们的那份回答的 7.3 倍。在测量之前选定的六个符号里，这个倍数在 6 到 70 之间。影响较大的符号，回答只列出前 50 个文件，这也是倍数更高的原因之一。想自己核对，可以数一数 `impact_analysis` 的回答和受影响文件各有多少个字符。
+<br>
 
-### 把原因留在代码旁边
+### 把设计原因留在代码旁边
 
-智能体可以用 `upsert_concept` 工具记下代码为什么写成这样。笔记保存在 `.cartographer/knowledge.yaml`，你可以像审查其他文件一样审查它。笔记可以写明原因（`why`）、否决过的方案（`rejected`）、一旦不成立会怎样（`if_broken`），以及出处（`source`）。
-
-每条笔记都对应它描述的函数，以及一个必须真实存在的提交。函数改动或消失后，笔记会被标为过期，直到有人重新读过代码并再次保存：
+Agent 可通过 `upsert_concept` 把“为什么这么写”（`why`、`rejected`、`if_broken`、`source`）记录到 `.cartographer/knowledge.yaml`，像普通代码一样参与 Git 评审。每条备注都锚定在具体符号和真实提交上——一旦对应代码发生变动或被删除，备注会自动标为过期，直到有人重新确认：
 
 ```json
 "stale": true,
@@ -435,11 +387,11 @@ the-cartographer trace-ux "Pay Now"
 "summary": "[STALE: do not rely on this] saveOrderRecord writes the order before the event goes out."
 ```
 
-The Cartographer 能发现代码变了，但无法判断笔记当初写得对不对。
+<br>
 
-### 在合并之前拦下违规依赖
+### 在合并前拦截违规依赖
 
-在 `.cartographer/policy.yaml` 中写下团队约定：
+在 `.cartographer/policy.yaml` 中编写架构规则：
 
 ```yaml
 version: 1
@@ -451,300 +403,243 @@ forbid_paths:
 max_cycles: 0
 ```
 
-在本地或 CI 中运行 `the-cartographer check`。一旦违规，命令会以退出码 `1` 结束，并列出具体的路径。
+在本地或 GitHub Actions 中运行 `the-cartographer check`。一旦违规就会以退出码 `1` 失败并打印精确路径；若规则选择器匹配到 `0` 个文件同样会报错，避免像 `webb/**` 这样的拼写错误让 CI 假通过（如需允许为空，可设 `allow_empty: true`）。默认情况下，`forbid_paths` 只追踪置信度 `≥ 0.90` 的连线（可通过 [`min_confidence`](docs/configuration.md#rules) 调整），不会因为猜测而误报。
 
-没能检查的规则同样算失败。如果把 `web/**` 误写成 `webb/**`，你看到的不会是通过，而是：
+<br>
 
-```text
-this rule checked 0 files: `from: webb/**` matched 0 nodes. Correct the selector, or set `allow_empty: true` if this layer does not exist yet
-```
+<p align="center"><img src="docs/assets/gifs/policy.gif" alt="the-cartographer check 拦截前端直接写入数据表的违规路径" width="90%"></p>
 
-写错的键名，以及 `--policy` 指定了不存在的文件，也都会报错。`forbid_paths` 只沿着置信度不低于 0.90 的连线查找，所以推测的连线不会让构建失败。这个门槛可以用 [`min_confidence`](docs/configuration.md#rules) 调整。
+<br>
 
-<p align="center"><img src="docs/assets/gifs/policy.gif" alt="询问改动是否符合架构规则：the-cartographer check 发现 web 目录中的 saveDraft 直接写入了 orders 表" width="90%"></p>
+提 PR 时，运行 `the-cartographer pr-walkthrough --base main --format md` 可以自动生成从分支分叉点起的结构变化摘要，并在 `main` 已向前推进时给出提示。全部 8 个实战示例见 [使用场景文档](docs/use-cases.md)。
 
-对于 Pull Request，`the-cartographer pr-walkthrough --base main --format md` 会总结结构上的变化。它从你的分支离开 `main` 的那个提交开始比较；如果 `main` 之后又有新提交，也会告诉你。
-
-全部八个案例（包括批注和离线 HTML 导出）请查看[使用场景](docs/use-cases.md)（英文）。
+<br>
 
 ---
 
-## 工作原理
+# 工作原理
 
-The Cartographer 把你的项目变成一张图谱：**符号**（函数、按钮、路由、数据表、工单），以及它们之间的**连线**。本节说明图谱如何存储，不同语言的代码如何相连，以及工单和功能如何加入其中。
+The Cartographer 将整个项目建模为**符号**（函数、按钮、路由、表、工单）以及它们之间的**连线**。以下所有动图均来自真实示例项目的实际输出。
 
-图中的名称、连线和置信度都是 The Cartographer 的真实输出，来自两个很小的示例项目。
-
-- [为什么选择 SQLite、WAL 和 FTS5？](#为什么选择-sqlitewal-和-fts5)
-- [多种语言的代码如何变成一张图谱？](#多种语言的代码如何变成一张图谱)
-- [工单、功能和设计稿如何加入图谱？](#工单功能和设计稿如何加入图谱)
-
-### 为什么选择 SQLite、WAL 和 FTS5？
-
-图谱要留在你的电脑上，要在几毫秒内回答问题，还要同时供智能体、Explorer 和 CI 使用。由此有了三个选择：
-
-<table>
-  <tr>
-    <th width="320" align="left">需求</th>
-    <th width="480" align="left">选择</th>
-    <th width="400" align="left">代价</th>
-  </tr>
-  <tr>
-    <td>不必安装、运行或登录任何服务</td>
-    <td><strong>SQLite</strong> 内置在 <code>the-cartographer</code> 程序里，整张图谱就是一个文件：<code>.cartographer/graph.db</code></td>
-    <td>沿连线查找需要递归查询，而图数据库有专门的查询语言</td>
-  </tr>
-  <tr>
-    <td>更新图谱的同时也能读取</td>
-    <td><strong>WAL</strong>（预写日志）把新的改动放在单独的文件里，直到写完</td>
-    <td>同一时间只能有一个写入者，文件必须在本地磁盘上，不能放在网络盘</td>
-  </tr>
-  <tr>
-    <td>不记得准确名称也能找到符号</td>
-    <td><strong>FTS5</strong> 是 SQLite 自带的单词索引，与图谱在同一个事务中更新</td>
-    <td>数据库文件更大，也不支持按含义搜索</td>
-  </tr>
-</table>
-
-**SQLite：问题沿着连线走。** 一张表存符号，另一张表存连线。要找出谁依赖 `orders`，SQLite 先查指向它的连线，再查指向那些结果的连线。索引会直接定位到匹配的行。
-
-<p align="center"><img src="docs/assets/gifs/how-graph-zh.gif" alt="左边是连线表，右边是图谱。查询谁依赖 orders 表：第一步找到 save_order 和 SendReceipt，第二步找到 create_order 和 test_save_order" width="100%"></p>
-
-文件也是整体保存的：一个文件的符号和它的“已完成”标记在同一个事务中写入。即使索引中断，也不会留下只存了一半的文件。
-
-**WAL：没有人需要等索引器。** 没有 WAL 时，正在读取的程序可能挡住写入的程序，反过来也一样。有了 WAL，新的行写进日志，读取者看到的始终是上一个完成的版本。刚保存的文件还在索引时，智能体照样可以提问。
-
-<p align="center"><img src="docs/assets/gifs/how-wal-zh.gif" alt="索引器把新的行写入日志，SQLite 之后再把日志复制到主文件，智能体、Explorer 和 the-cartographer check 同时读取两者。时间线显示：没有 WAL 时问题要等待，使用 WAL 时立即得到回答" width="100%"></p>
-
-**FTS5：直接查单词。** FTS5 就像书末的索引：每个单词都列出用到它的符号。The Cartographer 先找完全一致的名称，再查单词索引，如果结果还没排满，再匹配名称的一部分。
-
-<p align="center"><img src="docs/assets/gifs/how-search-zh.gif" alt="搜索 orders：名称完全一致的排在最前，其次是单词索引匹配的结果，最后是名称部分匹配的结果" width="100%"></p>
-
-在一个有 23,922 个符号的测试项目中，查一个单词不到 0.4 毫秒，而逐行读完整张表约需 15 毫秒。
-
-### 多种语言的代码如何变成一张图谱？
-
-无论用什么语言，每个文件都经过同样的五步。不需要编译，也不用 AI 模型，所以同样的代码总会得到同样的图谱。
-
-<p align="center"><img src="docs/assets/gifs/how-pipeline-zh.gif" alt="从文件到图谱的五步：查找文件，选择语言，用 Tree-sitter 读取结构，连接不同文件中的名称，用规则连接各层。结果保存在 .cartographer/graph.db" width="100%"></p>
-
-1. **查找文件。** 跳过 git 忽略的内容、构建目录，以及没有变化的文件。
-2. **选择语言。** 由扩展名决定。`.h` 和 `.m` 由多种语言共用，所以还会查看文件开头的内容。
-3. **读取结构。** [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) 把每个文件变成语法树。The Cartographer 保存其中的符号，并记下所有导入和调用，留给下一步。
-4. **连接名称。** 为每个调用找到它所指的符号。
-5. **连接各层。** 用规则找出路由、数据表、事件和按钮。
-
-**不同的语言，在共用的东西上相遇。** TypeScript 不能直接调用 Python 函数，但两边都提到了 `POST /api/orders`。The Cartographer 把这个路由也当作一个符号，让两边都连到它。数据表和事件也是如此。
-
-<p align="center"><img src="docs/assets/gifs/how-languages-zh.gif" alt="TypeScript、Python 和 Go 文件与图谱并排显示。TypeScript 函数 pay 与 Python 函数 create_order 在路由 POST /api/orders 相遇，Python 与 Go 在事件 order.created 和数据表 orders 相遇" width="100%"></p>
-
-<details>
-<summary><strong>The Cartographer 怎么知道一个调用指的是哪个函数？</strong></summary>
+- [为什么选择 SQLite、WAL 与 FTS5？](#为什么选择-sqlitewal-与-fts5)
+- [多语言代码如何汇成一张图谱？](#多语言代码如何汇成一张图谱)
+- [工单、功能与设计稿如何接入图谱？](#工单功能与设计稿如何接入图谱)
 
 <br>
 
-很多函数会重名，所以 The Cartographer 从最近的地方找起，每条连线都会记录有多确定：
+### 为什么选择 SQLite、WAL 与 FTS5？
 
-<p align="center"><img src="docs/assets/gifs/how-resolve-zh.gif" alt="为 save_order 调用依次检查五项：同一文件、导入的文件、对象名称、同一目录里唯一、整个项目里唯一。第二项匹配，连线的置信度为 0.90" width="100%"></p>
-
-<table>
+<table width="100%">
   <tr>
-    <th width="660" align="left">源代码能说明什么</th>
-    <th width="200" align="right">置信度</th>
-    <th width="340" align="left">标记</th>
+    <th width="28%" align="left">需求</th>
+    <th width="42%" align="left">技术选型</th>
+    <th width="30%" align="left">权衡代价</th>
   </tr>
   <tr>
-    <td>它在调用处的外层声明，或属于同一文件里的类型</td>
-    <td align="right">0.95</td>
-    <td>确定</td>
+    <td>零安装、无后台服务、免登录</td>
+    <td>在 <code>the-cartographer</code> 内嵌 <strong>SQLite</strong>，整个图谱就是单文件 <code>.cartographer/graph.db</code></td>
+    <td>图遍历通过递归 SQL 实现，而非专用图查询语言</td>
   </tr>
   <tr>
-    <td>由明确的导入引入，或属于另一个文件里的类型</td>
-    <td align="right">0.90</td>
-    <td>确定</td>
+    <td>边更新索引边查询</td>
+    <td><strong>WAL</strong>（预写日志）将写入与读取隔离</td>
+    <td>同时仅支持单写者，且数据库需放在本地磁盘而非网络盘</td>
   </tr>
   <tr>
-    <td>名称符合，但对象的类型或导入不明确</td>
-    <td align="right">0.60 到 0.72</td>
-    <td>推测（Inferred）</td>
-  </tr>
-  <tr>
-    <td>有几个同样符合</td>
-    <td align="right">0.40</td>
-    <td>有歧义（Ambiguous）</td>
+    <td>毫秒级模糊查找符号</td>
+    <td><strong>FTS5</strong> 全文索引，与图谱在同一事务内更新</td>
+    <td>数据库体积略大；基于词法检索而非向量语义</td>
   </tr>
 </table>
 
-如果都不符合，就不连线。连错比缺少更糟，因为你不会察觉。The Cartographer 会记下这次调用和原因：`unexported_target`、`cross_language`、`external_module`、`builtin_method`、`common_name`、`other_symbol` 或 `ambiguous`。如果这些调用可能是遗漏的调用方，影响分析的回答会提到它们；`the-cartographer capabilities` 则统计整个项目的数量。
+<br>
 
-如果需要编译器级别的精确度，可以导入 [SCIP 索引](docs/configuration.md#scip-indexes)。
+**SQLite：每次提问都沿着连线展开。** 一张表存符号，一张表存连线。查询谁依赖 `orders` 时，SQLite 通过索引逐跳查找指向它的连线；每个文件都在单个事务内原子提交，中断也不会留下半成品。
+
+<p align="center"><img src="docs/assets/gifs/how-graph.gif" alt="在 SQLite 中从 orders 表向上追踪调用链与测试" width="100%"></p>
+
+<br>
+
+**WAL：谁都不必等待索引器。** 写入会先进入预写日志，读取方继续看到上一份已提交的完整版本，因此保存文件并重新索引时，AI 助手依然能即时回答问题。
+
+<p align="center"><img src="docs/assets/gifs/how-wal.gif" alt="WAL 模式让读取不必等待索引写入" width="100%"></p>
+
+<br>
+
+**FTS5：按词快速检索。** 查找时会依次尝试精确名称、FTS5 词索引和子串匹配。在包含 23,922 个符号的测试仓库中，FTS5 词查找耗时 **< 0.4 ms**，而全表扫描约需 15 ms。
+
+<p align="center"><img src="docs/assets/gifs/how-search.gif" alt="精确匹配、FTS5 词索引、子串匹配的查找顺序" width="100%"></p>
+
+<br>
+
+### 多语言代码如何汇成一张图谱？
+
+无论什么语言，每个文件都会走完相同的五步确定性流程——无需编译项目，也不调用大模型：
+
+<p align="center"><img src="docs/assets/gifs/how-pipeline.gif" alt="从源码文件到 SQLite 图谱的五步流水线" width="100%"></p>
+
+1. **发现文件** — 跳过 `.gitignore` 忽略项、构建目录与未改动文件。
+2. **识别语言** — 根据扩展名判断，并对存在歧义的 `.h`、`.m` 文件检查文件头部内容。
+3. **解析结构** — 通过 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) 提取符号、导入和调用。
+4. **解析引用** — 跨文件匹配调用目标，并附带明确的置信度。
+5. **跨层关联** — 通过框架规则连接路由、数据表、事件与 UI 元素。
+
+<br>
+
+**不同语言在共享契约处汇合。** TypeScript 无法直接调用 Python 函数，但两者都会提到 `POST /api/orders`、`orders` 或 `order.created`。The Cartographer 将这些契约建模为独立节点，把两侧连到一起。
+
+<p align="center"><img src="docs/assets/gifs/how-languages.gif" alt="TypeScript、Python 与 Go 通过共享路由、事件和数据表相连" width="100%"></p>
+
+<br>
+
+<details>
+<summary><strong>调用解析规则与置信度说明</strong></summary>
+
+<br>
+
+同名函数随处可见，因此系统会从最近的作用域开始逐级查找，并为每条连线记录把握程度：
+
+<p align="center"><img src="docs/assets/gifs/how-resolve.gif" alt="调用解析优先级与置信度评分" width="100%"></p>
+
+<table width="100%">
+  <tr>
+    <th width="56%" align="left">源码中的证据</th>
+    <th width="20%" align="right">置信度</th>
+    <th width="24%" align="left">标记</th>
+  </tr>
+  <tr><td>同一作用域内声明，或同文件类型上的方法</td><td align="right">0.95</td><td>确定 (Certain)</td></tr>
+  <tr><td>明确导入，或跨文件已知类型上的方法</td><td align="right">0.90</td><td>确定 (Certain)</td></tr>
+  <tr><td>名称吻合，但接收者类型或导入不明确</td><td align="right">0.60 – 0.72</td><td>推断 (Inferred)</td></tr>
+  <tr><td>多个候选目标同样吻合</td><td align="right">0.40</td><td>歧义 (Ambiguous)</td></tr>
+</table>
+
+如果以上都不满足，则不建立连线——错误的连线比缺失更危险。系统会将该调用记入 `unresolved_calls` 并标注原因（`unexported_target`、`cross_language`、`external_module`、`builtin_method`、`common_name`、`other_symbol` 或 `ambiguous`）。如需编译器级别的精确解析，可导入 [SCIP 索引](docs/configuration.md#scip-indexes)。
 
 </details>
 
 <details>
-<summary><strong>保存文件时会发生什么？</strong></summary>
+<summary><strong>保存文件后的增量更新与耗时</strong></summary>
 
 <br>
 
-只会重新读取你改动的文件。其他文件的导入和调用早已存在数据库里，文件之间的连线直接从那里重建，结果与重新索引时一样。
+增量更新只重新解析发生改动的文件，跨文件连线则基于已存储的引用重建，确保结果与全量重建完全一致。
 
-<table>
+<table width="100%">
   <tr>
-    <th width="600" align="left">在 Apple Silicon Mac 上</th>
-    <th width="300" align="right">读取的文件数</th>
-    <th width="300" align="right">索引时间</th>
+    <th width="50%" align="left">Apple Silicon Mac（步骤 1–4）</th>
+    <th width="25%" align="right">读取文件数</th>
+    <th width="25%" align="right">耗时</th>
   </tr>
-  <tr>
-    <td>本仓库，首次索引</td>
-    <td align="right">257</td>
-    <td align="right">约 0.34 秒</td>
-  </tr>
-  <tr>
-    <td>本仓库，改动一个文件后</td>
-    <td align="right">1</td>
-    <td align="right">约 0.20 秒</td>
-  </tr>
-  <tr>
-    <td>更大的项目，首次索引</td>
-    <td align="right">2,156</td>
-    <td align="right">约 3.3 秒</td>
-  </tr>
+  <tr><td>本仓库，首次全量索引</td><td align="right">257</td><td align="right">约 0.34 秒</td></tr>
+  <tr><td>本仓库，修改 1 个文件</td><td align="right">1</td><td align="right">约 0.20 秒</td></tr>
+  <tr><td>大型项目，首次全量索引</td><td align="right">2,156</td><td align="right">约 3.3 秒</td></tr>
 </table>
 
-以上时间包含第 1 到第 4 步。第 5 步还需要一点时间：改动一个文件后，整条命令约用 0.17 秒。
-
-智能体不需要为此做任何事。每次 MCP 回答之前都会先重新读取改动过的文件；没能更新的文件，或因语法错误或嵌套过深只读了一部分的文件，都会在回答中列出。如果升级改变了数据库格式，第一次索引会把所有文件重读一遍。
+每次 MCP 查询都会自动刷新改动文件，并明确列出因语法错误或嵌套过深而未能完整读取的文件。
 
 </details>
 
-### 工单、功能和设计稿如何加入图谱？
+<br>
 
-工单、功能和设计稿同样是符号。The Cartographer 从四个地方找到它们，并分别连到所属的代码。
+### 工单、功能与设计稿如何接入图谱？
 
-<p align="center"><img src="docs/assets/gifs/how-links-zh.gif" alt="代码注释、product.yaml、工单系统和提交信息，分别通向 Figma 设计稿、Checkout 功能和工单 SHOP-12，再连到所属的界面、按钮、路由和函数" width="100%"></p>
+工单、功能和设计稿同样是图谱中的一等节点，来自以下四个来源：
 
-<table>
+<p align="center"><img src="docs/assets/gifs/how-links.gif" alt="将提交记录、注释、product.yaml 与工单系统接入图谱" width="100%"></p>
+
+<br>
+
+<table width="100%">
   <tr>
-    <th width="260" align="left">位置</th>
-    <th width="540" align="left">你要做的</th>
-    <th width="400" align="left">连接的内容</th>
+    <th width="24%" align="left">来源</th>
+    <th width="42%" align="left">你需要做的</th>
+    <th width="34%" align="left">建立的关联</th>
   </tr>
-  <tr>
-    <td>提交信息</td>
-    <td>写上工单编号，例如 <code>SHOP-12 Save each order once</code></td>
-    <td>工单与你改动的文件和函数</td>
-  </tr>
-  <tr>
-    <td>代码里的注释</td>
-    <td>写 <code>// @ticket SHOP-12</code>，或粘贴 Figma、Framer 地址</td>
-    <td>工单或设计稿与这段代码</td>
-  </tr>
-  <tr>
-    <td><a href="docs/configuration.md#features"><code>.cartographer/product.yaml</code></a></td>
-    <td>为功能命名，并列出它的路由、目录或按钮</td>
-    <td>功能与它的代码、设计稿、需求文档和工单</td>
-  </tr>
-  <tr>
-    <td><a href="docs/configuration.md#tickets">你的工单系统</a></td>
-    <td>运行 <code>the-cartographer sync-tickets</code>，数据可以来自 JSON、YAML 或 CSV 导出文件、GitHub Issues，或你自己的脚本</td>
-    <td>每个工单的标题、状态，以及对应的功能</td>
-  </tr>
+  <tr><td>Git 提交信息</td><td>写上工单编号（如 <code>SHOP-12 Save each order once</code>）</td><td>工单 → 修改过的文件与函数</td></tr>
+  <tr><td>代码注释</td><td>添加 <code>// @ticket SHOP-12</code> 或 Figma / Framer 链接</td><td>工单或设计稿 → 对应代码</td></tr>
+  <tr><td><a href="docs/configuration.md#features"><code>.cartographer/product.yaml</code></a></td><td>按路由、目录或按钮定义功能</td><td>功能 → 代码、设计稿、规范与工单</td></tr>
+  <tr><td><a href="docs/configuration.md#tickets">工单系统</a></td><td>运行 <code>the-cartographer sync-tickets</code>（支持 JSON/YAML/CSV、GitHub Issues 或自定义脚本）</td><td>工单标题、状态及所属功能</td></tr>
 </table>
 
-前两种不需要任何设置。你可以从它们开始，以后再添加功能。
+前两种方式完全免配置。由于 `product.yaml` 使用选择器而非写死函数清单，这些路径下的新增代码会自动归入对应功能。
 
-注释会在你保存文件后自动读取。提交信息则在运行 `the-cartographer index` 时读取。
-
-`product.yaml` 用路由、目录和按钮来描述功能，而不是列出固定的函数。之后加到这些位置的新代码会自动归入该功能。
+<br>
 
 <details>
-<summary><strong>一次提交如何对应到具体的函数？</strong></summary>
+<summary><strong>一条提交记录如何精准定位到某个函数？</strong></summary>
 
 <br>
 
-Git 记录了每次提交改动的行，图谱则知道每个函数覆盖哪些行。两者重叠的地方，The Cartographer 就会加上连线。
+工具会将 Git diff 的变更行号区间与函数的起止行号求交集（默认回溯最近 200 次提交，可通过 [`tickets.diff_hunk_commits`](docs/configuration.md#link-tickets-to-code) 调整）。
 
-<p align="center"><img src="docs/assets/gifs/how-commit-zh.gif" alt="提交 SHOP-12 改动了 api/store.py 的第 2 行。第 1 到 3 行属于 save_order，所以这个函数会连到工单；第 6 到 7 行的 total 则不会" width="100%"></p>
-
-改动的行是与当前代码对比的。如果代码后来移动过，较早提交的连线可能会有偏差。默认读取最近 200 次提交，可以用 [`tickets.diff_hunk_commits`](docs/configuration.md#link-tickets-to-code) 修改这个数字。
+<p align="center"><img src="docs/assets/gifs/how-commit.gif" alt="通过 diff 行号交集将 SHOP-12 提交关联到 save_order 函数" width="100%"></p>
 
 </details>
 
-连接完成后，从哪一头都能提问：`the-cartographer ticket SHOP-12` 列出工单背后的代码，`the-cartographer impact save_order` 显示一处改动可能影响什么。
+<br>
 
-## 支持的语言（16 种）
+---
 
-TypeScript（`.ts`/`.tsx`）、JavaScript（`.js`/`.jsx`）、Java、Python、Go、Rust、R、C++、C、C#、Swift、MATLAB、Ruby、Kotlin、PHP 和 Rattle（`.rt`）。
+## 坦诚的局限性
 
-## 坦诚说明它的局限
+- **仅做静态分析** — 不会执行你的程序，因此动态拼接的调用可能会遗漏。
+- **严格的确定性标准** — 仅凭作用域、导入或显式类型确认的连线才标为确定。普通函数的返回值、循环/闭包变量、解构或列表元素、联合类型、无类型参数、别名导入（`import { save as store }`）、接口动态分派以及包装处理函数（`asyncHandler(save)`）都会保留为推断、歧义或未解析。需要编译器级精度请导入 [SCIP 索引](docs/configuration.md#scip-indexes)。
+- **没有调用方 ≠ 死代码** — 无法确认的调用只计数不连线，调用方为空不代表该函数无人调用。
+- **影响分析沿调用链展开** — 仅在签名中引用了某个类的函数不会被计入调用影响范围。
+- **请保留完整的 CI 测试** — 推荐测试仅覆盖图谱中可见的路径，不能替代全量测试。
 
-- The Cartographer 只做静态代码分析，不会运行你的程序，因此运行时动态拼装的调用可能无法捕获。
-- 只有三种情况下连线才算确定：作用域内的声明、能追踪到声明的导入，以及代码写明或构造出的类型。其余的要么是带标记的推测，置信度低于 0.90，要么没有连线。
-- 以下情况只能是推测、有歧义或无法解析：普通函数的返回值，循环变量和闭包变量，列表元素和解构出的字段，联合类型和没有类型的参数，不经导入就使用的同一个包里其他文件的类型，接口调用实际运行的是哪个实现，对象字面量里的函数或换了名称的函数（`import { save as store }`），以及被包装的处理函数，例如 `asyncHandler(save)`。如果需要编译器级别的精确解析，可以导入 [SCIP 索引](docs/configuration.md#scip-indexes)。
-- 无法确定目标的调用只计数，不连线。所以，调用方列表为空并不能证明没有代码调用这个函数。
-- 影响分析沿着调用查找，不看类型标注。只在签名里提到某个类的函数不会列出。
-- 推荐运行的测试仅覆盖图谱中可见的路径——在 CI 中请继续保留完整测试套件。
+<br>
+
+---
 
 ## 文档索引
 
-<table>
+<table width="100%">
   <tr>
-    <th width="260" align="left">文档</th>
-    <th width="940" align="left">内容说明</th>
+    <th width="26%" align="left">文档</th>
+    <th width="74%" align="left">内容概览</th>
   </tr>
-  <tr>
-    <td><a href="docs/quickstart_ZH.md">快速入门</a></td>
-    <td>约十分钟跑通索引、智能体接入与第一条 CI 规则</td>
-  </tr>
-  <tr>
-    <td><a href="docs/use-cases.md">使用场景</a>（英文）</td>
-    <td>八个带真实输出的实战案例</td>
-  </tr>
-  <tr>
-    <td><a href="docs/explorer.md">Explorer</a>（英文）</td>
-    <td>所有视图详解、截图与全部快捷键</td>
-  </tr>
-  <tr>
-    <td><a href="docs/cli-reference.md">命令行参考</a>（英文）</td>
-    <td>全部命令、参数与环境变量</td>
-  </tr>
-  <tr>
-    <td><a href="docs/mcp-reference.md">MCP 参考</a>（英文）</td>
-    <td>19 个工具、4 个提示词、4 个资源与 HTTP 守护服务</td>
-  </tr>
-  <tr>
-    <td><a href="docs/configuration.md">配置指南</a>（英文）</td>
-    <td>功能清单、策略规则、工单、设计稿与 SCIP 配置</td>
-  </tr>
-  <tr>
-    <td><a href="docs/harnesses/README.md">接入指南</a>（英文）</td>
-    <td>Claude Code、Antigravity、Codex、Cursor、OpenCode 与 DeepSeek 配置</td>
-  </tr>
-  <tr>
-    <td><a href="docs/troubleshooting.md">故障排查</a>（英文）</td>
-    <td>常见问题与解决方法</td>
-  </tr>
-  <tr>
-    <td><a href="docs/migrating-from-codegraph.md">从 CodeGraph 迁移</a>（英文）</td>
-    <td>新名字改变了什么，哪些可以照常使用</td>
-  </tr>
-  <tr>
-    <td><a href="SECURITY.md">安全说明</a>（英文）</td>
-    <td>本地信任模型、<code>--read-only</code> 与校验和验证</td>
-  </tr>
+  <tr><td><a href="docs/quickstart_ZH.md">快速入门</a></td><td>约 10 分钟从零构建图谱、接入 AI 助手并配置第一条 CI 规则</td></tr>
+  <tr><td><a href="docs/use-cases.md">使用场景</a></td><td>8 个带真实输出的实战工作流</td></tr>
+  <tr><td><a href="docs/explorer.md">Explorer</a></td><td>所有视图详解、截图与快捷键</td></tr>
+  <tr><td><a href="docs/cli-reference.md">CLI 参考</a></td><td>全部命令、参数与环境变量</td></tr>
+  <tr><td><a href="docs/mcp-reference.md">MCP 参考</a></td><td>19 个工具、4 个提示词、4 类资源及 HTTP 守护进程配置</td></tr>
+  <tr><td><a href="docs/configuration.md">配置指南</a></td><td>功能清单（<code>product.yaml</code>）、架构策略（<code>policy.yaml</code>）、工单、设计稿与 SCIP</td></tr>
+  <tr><td><a href="docs/harnesses/README.md">Harness 指南</a></td><td>Claude Code、Antigravity、Codex、Cursor、OpenCode、DeepSeek 接入说明</td></tr>
+  <tr><td><a href="docs/troubleshooting.md">故障排查</a></td><td>常见问题与快速修复</td></tr>
+  <tr><td><a href="docs/migrating-from-codegraph.md">从 CodeGraph 迁移</a></td><td>更名后的变化与向后兼容说明</td></tr>
+  <tr><td><a href="SECURITY.md">安全说明</a></td><td>本地信任模型、<code>--read-only</code> 与校验和验证</td></tr>
 </table>
+
+<br>
 
 ---
 
 ## 参与贡献
 
-非常欢迎提交 Issue、建议或 Pull Request。动手之前请先看一眼 [CONTRIBUTING.md](CONTRIBUTING.md)，提交前请运行完整测试：
+欢迎提交 Bug 报告、想法和 Pull Request！发起 PR 前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 并运行完整测试：
 
 ```sh
 ./scripts/run_all_tests.sh
 python3 scripts/sync_harness_manifests.py --check
 ```
 
+<br>
+
+## 致谢
+
+本项目在开发过程中得到了以下 AI 编程助手的协助：
+
+<p align="left">
+  <img height="32" alt="Anthropic" src="https://github.com/user-attachments/assets/7978b6b8-a03b-4db6-b4ca-2f643b3c99d7" />&nbsp;&nbsp;&nbsp;
+  <img height="32" alt="Gemini" src="https://github.com/user-attachments/assets/5b64a424-3410-49d0-9e75-34bd57168433" />
+</p>
+
+<br>
+
+---
+
 # 许可证
 
-The Cartographer 采用 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 双重许可证，你可以任选其一。
+The Cartographer 采用 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 双重许可，你可以任选其一。
+
