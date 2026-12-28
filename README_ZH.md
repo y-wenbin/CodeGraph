@@ -13,8 +13,8 @@
 
 <p align="left">
   <strong>🌐 语言：</strong>
-  <a href="README.md">English</a>
-  <strong>简体中文</strong>
+  <a href="README.md">English</a> ·
+  <strong>简体中文</strong> ·
   <a href="README_JA.md">日本語</a>
   <br>
   <strong>📖 页面导航：</strong>
