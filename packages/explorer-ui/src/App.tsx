@@ -1,21 +1,35 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, getActiveRepo, HttpError, setActiveRepo } from "./api";
-import { Empty, Problem } from "./components/bits";
+import { api, getActiveRepo, HttpError, messageOf, setActiveRepo } from "./api";
+import { Problem } from "./components/bits";
 import { Finder, pushRecent } from "./components/Finder";
 import { Owl } from "./brand/Owl";
 import { Icon } from "./components/Icon";
 import { Inspector } from "./components/Inspector";
+import { ExportMenu, RepoMenu } from "./components/Menus";
 import { buildModel, type Model } from "./model";
-import { plural, Shell, useMedia, useRoute, VIEWS, WIDE, type AppContext, type View } from "./shell";
+import { followServer, Shell, useMedia, useRoute, VIEWS, WIDE, type AppContext, type View } from "./shell";
 import type { CapabilityProfile, ReposResponse, StatsResponse } from "./types";
+import { ChangesView } from "./views/ChangesView";
+import { DataView } from "./views/DataView";
+import { FlowView } from "./views/FlowView";
+import { HealthView } from "./views/HealthView";
+import { ImpactView } from "./views/ImpactView";
+import { LinksView } from "./views/LinksView";
 import { MapView, type MapFocus } from "./views/MapView";
-import { ChangesView, DataView, HealthView, ProductView } from "./views/RepoViews";
-import { FlowView, ImpactView, LinksView } from "./views/SymbolViews";
+import { ProductView } from "./views/ProductView";
+import { StartView } from "./views/StartView";
 
 type Theme = "system" | "light" | "dark";
 interface Toast { id: number; text: string; tone: "good" | "bad" }
 
 const PANEL = 392;
+
+function download(href: string, name: string): void {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  a.click();
+}
 
 export const App: React.FC = () => {
   const [route, go] = useRoute();
@@ -23,14 +37,14 @@ export const App: React.FC = () => {
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [caps, setCaps] = useState<CapabilityProfile | null>(null);
   const [repos, setRepos] = useState<ReposResponse | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
   const [live, setLive] = useState<"connecting" | "live" | "lost">("connecting");
   const [revision, setRevision] = useState(0);
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState<View | "any" | null>(null);
   const [helping, setHelping] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("codegraph.theme") as Theme | null) ?? "system");
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("cartographer.theme") as Theme | null) ?? "system");
   const systemDark = useMedia("(prefers-color-scheme: dark)");
   const wide = useMedia(WIDE);
   const dark = theme === "system" ? systemDark : theme === "dark";
@@ -39,7 +53,7 @@ export const App: React.FC = () => {
   // A layout effect, so the colours are in place before the map's own effect reads them.
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("codegraph.theme", theme);
+    localStorage.setItem("cartographer.theme", theme);
   }, [dark, theme]);
 
   const toast = useCallback((text: string, tone: "good" | "bad" = "good") => {
@@ -53,9 +67,6 @@ export const App: React.FC = () => {
         // A bookmarked or open project can be deleted; the server's own project is still there.
         if (!getActiveRepo() || !(e instanceof HttpError) || e.status !== 404) throw e;
         setActiveRepo(null);
-        const url = new URL(window.location.href);
-        url.searchParams.delete("repo");
-        window.history.replaceState(null, "", url);
         toast("That project is no longer indexed", "bad");
         return load();
       });
@@ -66,44 +77,30 @@ export const App: React.FC = () => {
       setFailed(null);
       setRevision((n) => n + 1);
     } catch (e) {
-      setFailed(e instanceof Error ? e.message : String(e));
+      setFailed(e);
     }
   }, [toast]);
 
   useEffect(() => {
     void refresh();
     const events = new EventSource("/api/events");
-    let dropped = false;
-    events.addEventListener("connected", () => {
-      setLive("live");
-      // Anything may have changed while the server was away.
-      if (dropped) void refresh();
-      dropped = false;
-    });
-    events.addEventListener("reindex", () => void refresh());
-    events.onerror = () => {
-      dropped = true;
-      setLive("lost");
-    };
+    followServer(events, (there) => setLive(there ? "live" : "lost"), () => void refresh());
     return () => events.close();
   }, [refresh]);
 
-  const reindex = useCallback(async (): Promise<void> => {
+  const reindex = useCallback(async () => {
     try {
       await api.reindex();
       toast("Index is up to date");
     } catch (e) {
-      toast(`Indexing failed: ${e instanceof Error ? e.message : e}`, "bad");
+      toast(`Indexing failed: ${messageOf(e)}`, "bad");
     }
   }, [toast]);
 
   const switchRepo = useCallback((repoId: string, repoName: string) => {
     setActiveRepo(repoId);
-    const url = new URL(window.location.href);
-    url.searchParams.set("repo", repoId);
-    window.history.replaceState(null, "", url.toString());
     setFocus(null);
-    go({ view: "map", id: null });
+    go({ view: "start", id: null });
     void refresh().then(() => toast(`Switched to ${repoName}`));
   }, [go, refresh, toast]);
 
@@ -113,18 +110,12 @@ export const App: React.FC = () => {
       toast("Switch to Map view to export PNG", "bad");
       return;
     }
-    const a = document.createElement("a");
-    a.href = cv.toDataURL("image/png");
-    a.download = `${stats?.repo ?? "codegraph"}-map.png`;
-    a.click();
+    download(cv.toDataURL("image/png"), `${stats?.repo ?? "the-cartographer"}-map.png`);
     toast("PNG downloaded");
   }, [stats, toast]);
 
   const exportHtml = useCallback(() => {
-    const a = document.createElement("a");
-    a.href = api.exportHtmlUrl();
-    a.download = `${stats?.repo ?? "codegraph"}-codegraph.html`;
-    a.click();
+    download(api.exportHtmlUrl(), `${stats?.repo ?? "the-cartographer"}-cartographer.html`);
     toast("Offline HTML exported");
   }, [stats, toast]);
 
@@ -134,28 +125,23 @@ export const App: React.FC = () => {
   }, [go]);
 
   useEffect(() => {
-    const open = () => setFinding(true);
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setFinding((v) => !v);
+        setFinding((v) => (v ? null : "any"));
         return;
       }
       const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]");
       if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
       if (e.key === "/") {
         e.preventDefault();
-        setFinding(true);
+        setFinding("any");
       } else if (e.key === "?") setHelping(true);
       else if (e.key === "Escape") go({ id: null });
-      else if (/^[1-8]$/.test(e.key)) go({ view: VIEWS[Number(e.key) - 1].id });
+      else if (/^[1-8]$/.test(e.key)) go({ view: VIEWS[Number(e.key)].id });
     };
     addEventListener("keydown", key);
-    addEventListener("codegraph:find", open);
-    return () => {
-      removeEventListener("keydown", key);
-      removeEventListener("codegraph:find", open);
-    };
+    return () => removeEventListener("keydown", key);
   }, [go]);
 
   const selected = route.id && model ? model.byId.get(route.id) : undefined;
@@ -166,11 +152,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const view = VIEWS.find((v) => v.id === route.view)!;
-    document.title = `${selected ? `${selected.name}, ` : ""}${view.name} | CodeGraph Explorer`;
+    document.title = `${selected ? `${selected.name}, ` : ""}${view.name} | The Cartographer Explorer`;
   }, [route.view, selected]);
 
   const context = useMemo<AppContext | null>(() => model && {
     model, caps, route, revision, inset, sheet, go, select, toast,
+    find: (view) => setFinding(view ?? "any"),
     copy: (text, what) => {
       navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), () => toast("Your browser blocked copying", "bad"));
     },
@@ -197,11 +184,11 @@ export const App: React.FC = () => {
       <div className="app">
         <header className="topbar">
           <RepoMenu repos={repos} stats={stats} onReindex={() => void reindex()} onSwitchRepo={switchRepo} />
-          <button type="button" className="find" onClick={() => setFinding(true)}>
+          <button type="button" className="find" onClick={() => setFinding("any")}>
             <Icon name="search" size={16} /> <span>Find anything</span> <kbd>⌘K</kbd>
           </button>
           <div className="topbar-end">
-            <span className={`status ${live}`} role="status" title={live === "live" ? "Edits to your files appear here as you save them" : "Waiting for the CodeGraph server"}>
+            <span className={`status ${live}`} role="status" title={live === "live" ? "Edits to your files appear here as you save them" : "Waiting for The Cartographer’s server"}>
               {live === "live" ? "Live" : live === "lost" ? "Reconnecting" : "Connecting"}
             </span>
             <ExportMenu onExportPng={exportPng} onExportHtml={exportHtml} />
@@ -212,26 +199,23 @@ export const App: React.FC = () => {
         <Rail view={route.view} onGo={(view) => go({ view })} selected={selected?.name} />
         <main className="stage" style={{ "--inset": `${inset}px` } as React.CSSProperties}>
           {failed && !model ? (
-            <Empty icon="warn" title="Can’t reach the CodeGraph server">
-              <p>Start it in your repository, then try again.</p>
-              <div className="command"><code>codegraph serve</code></div>
-              <button type="button" className="btn primary" onClick={() => void refresh()}>Try again</button>
-            </Empty>
+            <Problem error={failed} onRetry={() => void refresh()} />
           ) : !model || !context ? (
             <div className="surveying" role="status"><Owl size={260} waking /><span className="sr-only">Loading the graph</span></div>
           ) : (
             <>
               <Guard resetKey={`${route.view}/${route.id}/${revision}`}>
-              <div className="view" key={route.view}>
-                {route.view === "map" && <MapView focus={focus} onClearFocus={() => setFocus(null)} theme={dark ? "dark" : "light"} />}
-                {route.view === "data" && <DataView />}
-                {route.view === "product" && <ProductView />}
-                {route.view === "health" && <HealthView />}
-                {route.view === "changes" && <ChangesView />}
-                {route.view === "links" && <LinksView />}
-                {route.view === "flow" && <FlowView />}
-                {route.view === "impact" && <ImpactView />}
-              </div>
+                <div className="view" key={route.view}>
+                  {route.view === "start" && <StartView />}
+                  {route.view === "map" && <MapView focus={focus} onClearFocus={() => setFocus(null)} theme={dark ? "dark" : "light"} />}
+                  {route.view === "data" && <DataView />}
+                  {route.view === "product" && <ProductView />}
+                  {route.view === "health" && <HealthView />}
+                  {route.view === "changes" && <ChangesView />}
+                  {route.view === "links" && <LinksView />}
+                  {route.view === "flow" && <FlowView />}
+                  {route.view === "impact" && <ImpactView />}
+                </div>
               </Guard>
               {inspecting && <Inspector node={inspecting} onClose={() => select(null)} />}
               {route.id && !selected && (
@@ -243,7 +227,7 @@ export const App: React.FC = () => {
             </>
           )}
         </main>
-        {finding && context && <Finder onClose={() => setFinding(false)} actions={actions} />}
+        {finding && context && <Finder opens={finding === "any" ? null : finding} onClose={() => setFinding(null)} actions={actions} />}
         {helping && <Help onClose={() => setHelping(false)} />}
         <div className="toasts" role="log" aria-live="polite">
           {toasts.map((t) => <ToastCard key={t.id} toast={t} onDone={() => setToasts((all) => all.filter((x) => x.id !== t.id))} />)}
@@ -263,7 +247,7 @@ class Guard extends React.Component<{ resetKey: string; children: React.ReactNod
     return props.resetKey === state.key ? null : { key: props.resetKey, error: null };
   }
   render() {
-    return this.state.error ? <Problem message={this.state.error.message} onRetry={() => this.setState({ error: null })} /> : this.props.children;
+    return this.state.error ? <Problem error={this.state.error} onRetry={() => this.setState({ error: null })} /> : this.props.children;
   }
 }
 
@@ -281,89 +265,6 @@ function Rail({ view, onGo, selected }: { view: View; onGo: (v: View) => void; s
       <h2 title={selected}>{selected ?? "One symbol"}</h2>
       {VIEWS.filter((v) => v.scope === "symbol").map(item)}
     </nav>
-  );
-}
-
-function ExportMenu({ onExportPng, onExportHtml }: { onExportPng: () => void; onExportHtml: () => void }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !root.current?.contains(e.target as Node)) setOpen(false);
-      if (e instanceof KeyboardEvent && e.key === "Escape") e.stopPropagation();
-    };
-    addEventListener("pointerdown", away);
-    addEventListener("keydown", away, { capture: true });
-    return () => {
-      removeEventListener("pointerdown", away);
-      removeEventListener("keydown", away, { capture: true });
-    };
-  }, [open]);
-  return (
-    <div className="repo" ref={root}>
-      <button type="button" className="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Export <Icon name="chevron" size={14} />
-      </button>
-      <div className="menu menu-right" data-open={open || undefined} inert={!open}>
-        <button type="button" className="row" onClick={() => { setOpen(false); onExportHtml(); }}>
-          <Icon name="external" size={15} />
-          <span className="row-main"><span className="row-title">Offline HTML</span><span className="row-sub">Self-contained single-file viewer</span></span>
-        </button>
-        <button type="button" className="row" onClick={() => { setOpen(false); onExportPng(); }}>
-          <Icon name="map" size={15} />
-          <span className="row-main"><span className="row-title">Map PNG</span><span className="row-sub">High-DPI image of current map</span></span>
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function RepoMenu({ repos, stats, onReindex, onSwitchRepo }: { repos: ReposResponse | null; stats: StatsResponse | null; onReindex: () => void; onSwitchRepo: (repoId: string, repoName: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !root.current?.contains(e.target as Node)) setOpen(false);
-      if (e instanceof KeyboardEvent && e.key === "Escape") e.stopPropagation();
-    };
-    addEventListener("pointerdown", away);
-    addEventListener("keydown", away, { capture: true });
-    return () => {
-      removeEventListener("pointerdown", away);
-      removeEventListener("keydown", away, { capture: true });
-    };
-  }, [open]);
-  const others = repos?.repos.filter((r) => r.repo_id !== repos.active_repo_id) ?? [];
-  return (
-    <div className="repo" ref={root}>
-      <button type="button" className="repo-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Owl size={40} />
-        <span>{stats?.repo ?? "CodeGraph"}</span> <Icon name="chevron" size={16} />
-      </button>
-      <div className="menu" data-open={open || undefined} inert={!open}>
-        {stats && (
-          <div className="menu-head">
-            <strong>{stats.repo}</strong>
-            <span>{plural(stats.stats.files, "file")}, {plural(stats.stats.nodes, "symbol")}, {plural(stats.stats.edges, "link")}</span>
-          </div>
-        )}
-        <button type="button" className="row" onClick={() => { setOpen(false); onReindex(); }}><Icon name="refresh" size={16} /><span className="row-title">Update the index</span></button>
-        {others.length > 0 && (
-          <>
-            <h3>Switch repository</h3>
-            <p className="quiet">Opens in place without restarting the server.</p>
-            {others.slice(0, 8).map((r) => (
-              <button key={r.repo_id} type="button" className="row" title={r.repo_root}
-                onClick={() => { setOpen(false); onSwitchRepo(r.repo_id, r.repo_name); }}>
-                <span className="row-main"><span className="row-title">{r.repo_name}</span><span className="row-sub">{r.repo_root}</span></span>
-              </button>
-            ))}
-          </>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -409,5 +310,3 @@ function ToastCard({ toast, onDone }: { toast: Toast; onDone: () => void }) {
     </div>
   );
 }
-
-

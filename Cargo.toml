@@ -1,18 +1,18 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/codegraph-store",
-    "crates/codegraph-parser",
-    "crates/codegraph-graph",
-    "crates/codegraph-cli",
+    "crates/cartographer-store",
+    "crates/cartographer-parser",
+    "crates/cartographer-graph",
+    "crates/cartographer-cli",
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["y-wenbin <143581456+y-wenbin@users.noreply.github.com>"]
-repository = "https://github.com/y-wenbin/CodeGraph"
+repository = "https://github.com/y-wenbin/the-cartographer"
 
 [profile.release]
 lto = "thin"

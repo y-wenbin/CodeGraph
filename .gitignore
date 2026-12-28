@@ -1,5 +1,5 @@
 /target
-/.codegraph
+/.cartographer
 node_modules/
 /packages/explorer-ui/dist
 *.db

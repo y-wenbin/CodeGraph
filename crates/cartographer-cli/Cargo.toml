@@ -1,0 +1,25 @@
+[package]
+name = "cartographer-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "the-cartographer"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+blake3.workspace = true
+clap.workspace = true
+cartographer-graph = { path = "../cartographer-graph" }
+cartographer-parser = { path = "../cartographer-parser" }
+cartographer-store = { path = "../cartographer-store" }
+serde.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,13 @@
+{
+  "name": "the-cartographer",
+  "displayName": "The Cartographer",
+  "version": "0.3.0",
+  "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
+  "author": {
+    "name": "y-wenbin",
+    "url": "https://github.com/y-wenbin"
+  },
+  "repository": "https://github.com/y-wenbin/the-cartographer",
+  "homepage": "https://github.com/y-wenbin/the-cartographer",
+  "license": "MIT OR Apache-2.0"
+}

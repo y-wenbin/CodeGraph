@@ -1,9 +1,9 @@
 {
-  "name": "codegraph",
-  "version": "0.2.0",
+  "name": "the-cartographer",
+  "version": "0.3.0",
   "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
-  "homepage": "https://github.com/y-wenbin/CodeGraph",
-  "repository": "https://github.com/y-wenbin/CodeGraph",
+  "homepage": "https://github.com/y-wenbin/the-cartographer",
+  "repository": "https://github.com/y-wenbin/the-cartographer",
   "license": "MIT OR Apache-2.0",
   "keywords": ["mcp", "code-graph", "codebase", "knowledge-graph", "sqlite"],
   "author": {

@@ -1,0 +1,28 @@
+{
+  "name": "@y-wenbin/codegraph",
+  "version": "0.3.0",
+  "description": "Renamed: CodeGraph is now The Cartographer. This package starts @y-wenbin/the-cartographer, so that existing settings keep working.",
+  "license": "MIT OR Apache-2.0",
+  "author": "y-wenbin <143581456+y-wenbin@users.noreply.github.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/y-wenbin/the-cartographer.git",
+    "directory": "packages/npm-cli-legacy"
+  },
+  "homepage": "https://github.com/y-wenbin/the-cartographer#readme",
+  "bin": {
+    "codegraph": "bin/codegraph.js"
+  },
+  "files": [
+    "bin/"
+  ],
+  "scripts": {
+    "test": "node --check bin/codegraph.js && node --test test/forward.test.js"
+  },
+  "dependencies": {
+    "@y-wenbin/the-cartographer": ">=0.3.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

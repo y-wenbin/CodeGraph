@@ -65,8 +65,8 @@ export function MapPanel({ atlas, layout, colorBy, onColorBy, hidden, onHidden, 
     }
     const bare = untested(model).filter((n) => n.fanIn >= WIDELY_USED);
     if (bare.length > 0) {
-      const title = `${plural(bare.length, "symbol")} with no test`;
-      found.push({ key: "bare", title, note: `Each has ${WIDELY_USED} or more others depending on it`, caption: `${plural(bare.length, "widely used symbol")} with no test`, ids: new Set(bare.map((n) => n.id)) });
+      const title = `${plural(bare.length, "symbol")} with no direct test`;
+      found.push({ key: "bare", title, note: `Each has ${WIDELY_USED} or more others depending on it`, caption: `${plural(bare.length, "widely used symbol")} with no direct test`, ids: new Set(bare.map((n) => n.id)) });
     }
     return found;
   }, [health, model]);

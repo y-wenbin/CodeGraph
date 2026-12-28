@@ -2,7 +2,7 @@
 
 [English](quickstart.md) · [简体中文](quickstart_ZH.md) · **日本語**
 
-CodeGraph は、あなたとエージェントのための、無料・システム非依存・ローカル完結の知識グラフです。このガイドは約 10 分で終わります。最後には、インデックス済みのリポジトリ、接続済みのコーディングエージェント、CI ルール 1 つがそろいます。
+The Cartographer は、あなたとエージェントのための、無料・システム非依存・ローカル完結の知識グラフです。このガイドは約 10 分で終わります。最後には、インデックス済みのリポジトリ、接続済みのコーディングエージェント、CI ルール 1 つがそろいます。
 
 ## 始める前に
 
@@ -14,40 +14,52 @@ CodeGraph は、あなたとエージェントのための、無料・システ�
 
 ソースからビルドする場合は、Rust 1.80 以降、Node 20 以降、pnpm も必要です。
 
-## 1. CodeGraph をインストールする
+## CodeGraph をお使いでしたか？
+
+The Cartographer は、CodeGraph の新しい名前です。手順 1 のとおりにインストールしてください。これまでの `.codegraph` フォルダー、データベース、`CODEGRAPH_…` 環境変数はそのまま使えます。フォルダー名も新しくしたいときは、コーディングツールを閉じ、`serve` を止めてから、プロジェクトの中で次を実行します。
+
+```sh
+the-cartographer migrate
+```
+
+`.codegraph/` は `.cartographer/` に、`.codegraphignore` は `.cartographerignore` に変わります。データベースに保存されたパスも同時に更新され、メモやつながりはそのまま残ります。`--home` を付けると、ホームフォルダーの `~/.codegraph` が対象になります。チームで共有しているプロジェクトでは、全員が新しいバージョンを入れてから実行してください。古いバージョンは新しいフォルダーを見つけられません。
+
+新旧の名前の一覧と、自分で変更が必要なものは、[CodeGraph からの移行](migrating-from-codegraph.md)（英語）にあります。
+
+## 1. The Cartographer をインストールする
 
 **コーディングエージェントに頼む**
 
 ```text
-https://github.com/y-wenbin/CodeGraph から CodeGraph をインストールして
+https://github.com/y-wenbin/the-cartographer から The Cartographer をインストールして
 ```
 
-![Claude Code に CodeGraph のインストールを頼む](assets/gifs/install.gif)
+![コーディングエージェントに The Cartographer のインストールを頼むと、the-cartographer setup を実行し、続く the-cartographer doctor がバージョン 0.3.0 と状態 ok を表示する様子](assets/gifs/install.gif)
 
 自分でインストールする場合は、次のいずれかのコマンドを使います。
 
 **macOS と Linux**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/y-wenbin/CodeGraph/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/y-wenbin/the-cartographer/main/install.sh | sh
 ```
 
-スクリプトは `codegraph` を `~/.local/bin` に置きます。このフォルダーが `PATH` にない場合は、追加する行を表示します。
+スクリプトは `the-cartographer` を `~/.local/bin` に置きます。このフォルダーが `PATH` にない場合は、追加する行を表示します。
 
 **Windows（PowerShell）**
 
 ```powershell
-irm https://raw.githubusercontent.com/y-wenbin/CodeGraph/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/y-wenbin/the-cartographer/main/install.ps1 | iex
 ```
 
 **ソースからビルド**
 
 ```sh
-git clone https://github.com/y-wenbin/CodeGraph.git
-cd CodeGraph
+git clone https://github.com/y-wenbin/the-cartographer.git
+cd the-cartographer
 pnpm --dir packages/explorer-ui install
 pnpm --dir packages/explorer-ui build
-cargo install --path crates/codegraph-cli
+cargo install --path crates/cartographer-cli
 ```
 
 Explorer はバイナリに組み込まれます。`cargo install` の前にビルドしてください。
@@ -55,7 +67,7 @@ Explorer はバイナリに組み込まれます。`cargo install` の前にビ�
 インストールを確認します。
 
 ```sh
-codegraph doctor
+the-cartographer doctor
 ```
 
 `"status": "ok"` と `"embedded_ui_available": true` が表示されれば成功です。
@@ -64,11 +76,11 @@ codegraph doctor
 
 サンプルは小さな決済ページで、API、デザイン、チケット、テストが付いています。自分のリポジトリを使う場合は、手順 3 に進んでください。
 
-CodeGraph のフォルダーで次のコマンドを実行します。
+クローンしたフォルダーで次のコマンドを実行します。
 
 ```sh
-cp -R fixtures/product-demo ~/codegraph-demo
-cd ~/codegraph-demo
+cp -R fixtures/product-demo ~/cartographer-demo
+cd ~/cartographer-demo
 git init
 git add -A
 git commit -m "Start the demo"
@@ -77,29 +89,28 @@ git commit -m "Start the demo"
 ## 3. インデックスを作成する
 
 ```sh
-codegraph index
+the-cartographer index
 ```
 
 コーディングエージェントを接続済みなら、自分の言葉で頼むこともできます。
 
-![Claude Code に知識グラフの作成を頼み、Explorer が開くまで](assets/gifs/quickstart.gif)
+![コーディングエージェントに知識グラフの作成を頼むと、the-cartographer index を実行してから Explorer を起動し、Start ページ、Ring マップの順に表示される様子](assets/gifs/quickstart.gif)
 
-CodeGraph が書き込むデータベースは `.codegraph/graph.db` の 1 つだけです。git の無視対象にも登録するので、誤ってコミットすることはありません。
+The Cartographer が書き込むデータベースは `.cartographer/graph.db` の 1 つだけです。git の無視対象にも登録するので、誤ってコミットすることはありません。
 
-ファイルを変更したら、もう一度 `codegraph index` を実行します。読み取るのは変更されたファイルだけです。
+ファイルを変更しても、インデックスを作り直す必要はありません。質問のたびに、変更されたファイルを先に読み取ります。
 
 ## 4. 見てまわる
 
 ```sh
-codegraph serve
+the-cartographer serve
 ```
 
-<http://127.0.0.1:7420> を開き、次の操作を試します。
+<http://127.0.0.1:7420> を開くと、何を知りたいかを聞かれます。次の操作を試します。
 
-1. <kbd>⌘K</kbd>（または <kbd>Ctrl K</kbd>）を押し、`pay` と入力する。
-2. **Pay Now** を選ぶ。
-3. <kbd>7</kbd> を押して **Flow** を開く。
-4. 再生ボタンを押す。
+1. **What does this feature do?** の **Choose where it starts** を選ぶ。
+2. `pay` と入力し、**Pay Now** を選ぶ。**Flow** が開きます。
+3. 再生ボタンを押す。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/images/explorer-flow-dark.png">
@@ -111,49 +122,95 @@ codegraph serve
 ## 5. ターミナルで質問する
 
 ```sh
-codegraph locate "Pay Now"
-codegraph trace-ux "Pay Now"
-codegraph impact saveOrderRecord
-codegraph context saveOrderRecord
+the-cartographer locate "Pay Now"
+the-cartographer trace-ux "Pay Now"
+the-cartographer impact saveOrderRecord
+the-cartographer context saveOrderRecord
 ```
 
-| コマンド | わかること |
-| --- | --- |
-| `locate` | どこにあるか |
-| `trace-ux` | クリックのあと何が起きるか |
-| `impact` | 変更が何に影響するか |
-| `context` | 編集の前に何を読むべきか |
+<table>
+<tr>
+<th width="400" align="left">コマンド</th>
+<th width="800" align="left">わかること</th>
+</tr>
+<tr>
+<td><code>locate</code></td>
+<td>どこにあるか</td>
+</tr>
+<tr>
+<td><code>trace-ux</code></td>
+<td>クリックのあと何が起きるか</td>
+</tr>
+<tr>
+<td><code>impact</code></td>
+<td>変更が何に影響するか</td>
+</tr>
+<tr>
+<td><code>context</code></td>
+<td>編集の前に何を読むべきか</td>
+</tr>
+</table>
 
 どのコマンドも JSON を出力します。`--compact` を付けると 1 行になります。
+
+`impact` の結果にある `status` を見てください。ここでは `partial` です。既定の深さ 3 より先にもコードがあるためです。`--depth 6` を付けてもう一度実行すると、すべて表示されます。
 
 ## 6. コーディングエージェントを接続する
 
 使っているツールを選びます。
 
-| ツール | コマンド |
-| --- | --- |
-| Claude Code | `claude mcp add --scope user codegraph -- codegraph mcp` |
-| Codex | `codex mcp add codegraph -- codegraph mcp` |
-| Cursor | `codegraph setup --harness cursor --scope project` |
-| VS Code / Copilot | `codegraph setup --harness vscode --scope global` |
-| OpenCode | `codegraph setup --harness opencode --scope global` |
-| Antigravity | `codegraph setup --harness antigravity --scope global` |
-| DeepSeek Harness | `codegraph setup --harness deepseek-harness --scope project` |
-| その他の MCP ツール | `codegraph setup --harness generic-mcp --scope project` |
+<table>
+<tr>
+<th width="400" align="left">ツール</th>
+<th width="800" align="left">コマンド</th>
+</tr>
+<tr>
+<td>Claude Code</td>
+<td><code>claude mcp add --scope user the-cartographer -- the-cartographer mcp</code></td>
+</tr>
+<tr>
+<td>Codex</td>
+<td><code>codex mcp add the-cartographer -- the-cartographer mcp</code></td>
+</tr>
+<tr>
+<td>Cursor</td>
+<td><code>the-cartographer setup --harness cursor --scope project</code></td>
+</tr>
+<tr>
+<td>VS Code / Copilot</td>
+<td><code>the-cartographer setup --harness vscode --scope global</code></td>
+</tr>
+<tr>
+<td>OpenCode</td>
+<td><code>the-cartographer setup --harness opencode --scope global</code></td>
+</tr>
+<tr>
+<td>Antigravity</td>
+<td><code>the-cartographer setup --harness antigravity --scope global</code></td>
+</tr>
+<tr>
+<td>DeepSeek Harness</td>
+<td><code>the-cartographer setup --harness deepseek-harness --scope project</code></td>
+</tr>
+<tr>
+<td>その他の MCP ツール</td>
+<td><code>the-cartographer setup --harness generic-mcp --scope project</code></td>
+</tr>
+</table>
 
 `setup` は既存の設定を残します。`--dry-run` を付けると、変更するファイルを先に確認できます。
 
 エージェントを再起動し、次のプロンプトを貼り付けます。
 
 ```text
-CodeGraph を使ってください。saveOrderRecord を変更したいです。
+The Cartographer を使ってください。saveOrderRecord を変更したいです。
 まずコンテキストと影響範囲を取得してください。
 そのうえで、何が壊れる可能性があり、どの画面を確認すべきか教えてください。
 ```
 
 ## 7. 最初のルールを追加する
 
-`.codegraph/policy.yaml` を作成します。
+`.cartographer/policy.yaml` を作成します。
 
 ```yaml
 version: 1
@@ -168,7 +225,7 @@ max_cycles: 0
 チェックを実行します。
 
 ```sh
-codegraph check
+the-cartographer check
 ```
 
 `"passed": true` と終了コード 0 が返ります。`web` フォルダーに SQL を直接書くと、チェックは失敗し、その経路を表示します。プルリクエストごとに実行する方法は、[許可していない依存を止める](use-cases.md#5-block-a-dependency-that-you-do-not-allow)（英語）にあります。
@@ -176,6 +233,6 @@ codegraph check
 ## 次に読むもの
 
 - [ユースケース](use-cases.md)（英語）：8 つの実例
-- [Explorer](explorer.md)（英語）：8 つのビューとショートカット
+- [Explorer](explorer.md)（英語）：各ビューとショートカット
 - [設定](configuration.md)（英語）：自分の機能、チケット、デザイン
 - [トラブルシューティング](troubleshooting.md)（英語）：困ったとき

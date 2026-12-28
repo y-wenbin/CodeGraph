@@ -1,5 +1,5 @@
 /**
- * Motion physics for CodeGraph.
+ * Motion physics for The Cartographer.
  *
  * Every movement is a unit-mass spring described by stiffness `k` and damping ratio `z`.
  * CSS transitions use the same springs, sampled into `linear()` easings by `generate.ts`,
@@ -29,7 +29,6 @@ export const SPRINGS = {
   cam: { k: 90, z: 1 },
 } as const satisfies Record<string, Spring>;
 
-export type SpringName = keyof typeof SPRINGS;
 
 const SETTLE = 0.005;
 

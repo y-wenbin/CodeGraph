@@ -1,0 +1,43 @@
+name: "The Cartographer Architecture & Policy Check"
+description: "Indexes the repository with The Cartographer, enforces .cartographer/policy.yaml architecture gates, and optionally publishes a PR Architecture Walkthrough."
+inputs:
+  policy:
+    description: "Path to the policy YAML, which has to exist (default: .cartographer/policy.yaml, if there is one)"
+    required: false
+    default: ""
+  base_ref:
+    description: "Optional git base ref for PR Architecture Walkthrough (e.g. origin/main)"
+    required: false
+    default: ""
+  cartographer_bin:
+    description: "Path to the `the-cartographer` binary (defaults to `the-cartographer` on PATH)"
+    required: false
+    default: "the-cartographer"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Index repository with The Cartographer
+      shell: bash
+      # Inputs reach the shell as variables: pasted into the script, a branch name could run commands
+      env:
+        CARTOGRAPHER_BIN: ${{ inputs.cartographer_bin }}
+      run: |
+        "$CARTOGRAPHER_BIN" index --compact
+
+    - name: Run The Cartographer's CI policy gate
+      shell: bash
+      env:
+        CARTOGRAPHER_BIN: ${{ inputs.cartographer_bin }}
+        POLICY: ${{ inputs.policy }}
+      run: |
+        "$CARTOGRAPHER_BIN" check ${POLICY:+--policy "$POLICY"}
+
+    - name: Publish PR Architecture Walkthrough (optional)
+      if: ${{ inputs.base_ref != '' }}
+      shell: bash
+      env:
+        CARTOGRAPHER_BIN: ${{ inputs.cartographer_bin }}
+        BASE_REF: ${{ inputs.base_ref }}
+      run: |
+        "$CARTOGRAPHER_BIN" pr-walkthrough --base "$BASE_REF" --format md >> "$GITHUB_STEP_SUMMARY"

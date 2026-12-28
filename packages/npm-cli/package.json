@@ -1,22 +1,33 @@
 {
-  "name": "@y-wenbin/codegraph",
-  "version": "0.2.0",
-  "mcpName": "io.github.y-wenbin/codegraph",
-  "description": "The free, agnostic and local knowledge graph for you and your agents. Runs the CodeGraph CLI and MCP server without installing it first.",
+  "name": "@y-wenbin/the-cartographer",
+  "version": "0.3.0",
+  "mcpName": "io.github.y-wenbin/the-cartographer",
+  "description": "The free, agnostic and local knowledge graph for you and your agents. Runs The Cartographer's CLI and MCP server without installing it first.",
   "license": "MIT OR Apache-2.0",
   "author": "y-wenbin <143581456+y-wenbin@users.noreply.github.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/y-wenbin/CodeGraph.git"
+    "url": "git+https://github.com/y-wenbin/the-cartographer.git"
   },
-  "homepage": "https://github.com/y-wenbin/CodeGraph#readme",
-  "keywords": ["mcp", "code-graph", "codebase", "knowledge-graph", "sqlite"],
+  "homepage": "https://github.com/y-wenbin/the-cartographer#readme",
+  "keywords": [
+    "mcp",
+    "code-graph",
+    "codebase",
+    "knowledge-graph",
+    "sqlite"
+  ],
   "bin": {
-    "codegraph": "./bin/codegraph.js"
+    "the-cartographer": "bin/the-cartographer.js"
   },
-  "files": ["bin/"],
+  "files": [
+    "bin/",
+    "mcp.json",
+    "plugin.json",
+    "skills/"
+  ],
   "scripts": {
-    "test": "node --check bin/codegraph.js && node --test test/launcher.test.js"
+    "test": "node --check bin/the-cartographer.js && node --test test/launcher.test.js"
   },
   "engines": {
     "node": ">=18"

@@ -218,7 +218,6 @@ export function Board({ items, edges, label, onOpen, frame, inset, radial, pulse
       rig.sized = false;
     };
     // The rig is created once per mount and reads live props through a ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rig]);
 
   useLayoutEffect(() => {
@@ -255,7 +254,6 @@ export function Board({ items, edges, label, onOpen, frame, inset, radial, pulse
     rig.camera.inset.target = inset;
     rig.camera.sheet.target = sheet;
     if (rig.sized) reframe(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inset, sheet, rig]);
 
   useEffect(() => {
@@ -358,8 +356,11 @@ function route(a: Body, b: Body, radial: boolean): { d: string; lx: number; ly: 
   const x1 = a.x.x + a.w;
   const x2 = b.x.x + b.w + 2;
   const out = Math.max(x1, x2) + 44;
+  // A link of a card to itself needs room between its ends to be a loop.
+  const leave = a === b ? -14 : 6;
+  const arrive = a === b ? 14 : 6;
   return {
-    d: `M${x1} ${acy + 6}C${out} ${acy + 6} ${out} ${bcy + 6} ${x2} ${bcy + 6}`,
+    d: `M${x1} ${acy + leave}C${out} ${acy + leave} ${out} ${bcy + arrive} ${x2} ${bcy + arrive}`,
     lx: out - 8,
     ly: (acy + bcy) / 2,
   };

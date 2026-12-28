@@ -1,12 +1,80 @@
 # Changelog
 
+This project was called CodeGraph up to version 0.2.0. Entries for those versions keep the old name.
+
+## [0.3.0] - Unreleased
+
+### CodeGraph is now The Cartographer
+The tool draws a map of a codebase and of the product, designs and tickets around it, and the new name says so. The command is `the-cartographer`, the npm package is `@y-wenbin/the-cartographer`, and the repository is `y-wenbin/the-cartographer`. [Migrating from CodeGraph](docs/migrating-from-codegraph.md) lists every old and new name.
+
+- **What you have keeps working.** An existing `.codegraph/` folder, `.codegraphignore` and `~/.codegraph/` are used in place, and existing databases open as before. New projects get `.cartographer/`.
+- **`CODEGRAPH_*` variables are still read** when the `CARTOGRAPHER_*` one is not set.
+- **The old command stays where it was.** The install scripts replace an existing `codegraph` with a link to the new one, or a copy on Windows, but only when they recognise the program as ours. They do not run it to find out. Any other `codegraph`, also one from npm, is left alone, with a notice. The last version of the npm package `@y-wenbin/codegraph` passes everything on to the new package.
+- **New command: `the-cartographer migrate`** gives the folder and the ignore file in a project their new names. It also updates `.gitignore`, `.git/info/exclude`, the paths stored in the database and the list of projects. `--home` does it for the folder in your home folder. It changes nothing when old and new both exist, or when a program has the database open, and running it again finishes an interrupted run. The answer is JSON, as with the other commands. `index` and `setup` mention it when a project still uses the old folder.
+- `the-cartographer setup` replaces the `codegraph` entry, the skills and the rules that an earlier `setup` wrote, and reports an entry that it does not recognise.
+- The Explorer keeps the choices that it saved under the old name.
+
+### Can break an existing setup
+- **Some names have to be changed by hand.** The GitHub Action is now `y-wenbin/the-cartographer/.github/actions/cartographer-check`, and its input `codegraph_bin` is `cartographer_bin`. The plugins have a new name and have to be installed again. The MCP resources begin with `cartographer://`. Permissions that contain the server name, such as `mcp__codegraph__locate`, need the new one. In the output of `doctor` and `repos list`, `codegraph_home` is now `cartographer_home`.
+- **The install scripts only install 0.3.0 and later.** For an older version, they stop and give the address of the script for that version.
+- **`the-cartographer check` is stricter, so a green build can turn red.** A rule that has nothing to check, for example because of a typo in a path, now fails, and so does a policy file without rules. Set `allow_empty: true` on a `forbid_paths` rule whose layer does not exist yet. Unknown keys in `policy.yaml` and a `--policy` file that does not exist are errors.
+- **`forbid_paths` ignores guessed links.** It only follows links with a confidence of at least 0.90, so a violation that rested on a guess goes away. Set `min_confidence` for the whole policy or for one rule to change this.
+- **MCP answers have no `structuredContent` any more.** The same JSON came twice. It is now sent once, as compact text in `content`. A client that read `structuredContent` has to parse that text.
+- **MCP answers have a hard limit of 24,000 characters.** What did not fit is counted in `left_out`, with a `next_step`. `impact_analysis` and `the-cartographer impact` list at most 50 entries per list by default; use `limit` for more.
+- **Symbols are listed by file, in a new shape.** `locate`, `context_pack`, `impact_analysis`, the three traces, `data_erd_map`, `full_graph_overview` and `ticket_context` return `[{ "file", "symbols": [{ "name", "line", … }] }]`, and so do the CLI commands, `pr-walkthrough` and the Explorer's HTTP API. What the symbols of a file share is written once, beside `symbols`. `node_id` and `location` are gone from these lists: `id` is only there when it does not follow from the other fields, by [this rule](docs/mcp-reference.md#lists-of-symbols). In traces, `from` replaces `from_id`, and the `to_` fields are now `name`, `kind`, `file` and `line`. `sequence_trace` lists its symbols in `participants`, and its messages name them in `from` and `to`. `locate` has no nested `node` any more. A long answer is about half as long, so far fewer are cut.
+- **A target that is not found or is ambiguous is a normal MCP answer**, with candidates, and not an error. On the command line it is still an error with exit code 1.
+- **The `SessionStart` hooks for Claude Code and Antigravity are gone.** The first question builds or refreshes the index instead, so it can take longer than before. `the-cartographer setup --harness antigravity` removes the old hook file.
+- **The first index after the upgrade reads every file again.** A database from 0.2.0 is upgraded in place, once and by itself.
+- `upsert_concept` and `link_nodes` refuse a `verified_commit` that is not a commit hash of the repository. A note without a target or a text, and a product link without a feature, are refused too.
+- **`index.storage_mode` in `config.yaml` now gives a warning.** It never had an effect. Use `--central-store` or `CARTOGRAPHER_STORAGE=central`.
+- **Wrong arguments are no longer replaced in silence.** The MCP tools, the CLI and the Explorer's server refuse them and name the allowed values. Numbers with a default, and `intent`, are replaced in MCP answers, with a reason. `"3"` and `3.0` count as 3.
+- `the-cartographer overview --max-nodes` takes 10 to 500, and `the-cartographer context --budget` 500 to 6000. Other numbers are errors.
+
+### Added
+- **Calls that cannot be linked are recorded with a reason**: `unexported_target`, `cross_language`, `external_module`, `builtin_method`, `common_name`, `other_symbol` or `ambiguous`. `the-cartographer capabilities` counts calls in the project (`unresolved_in_project`) apart from calls to libraries (`library_calls`), and impact and context answers mention those that could be missing callers.
+- **Answers say how complete they are.** Impact, trace and map answers report `status`, `reasons` and what was left out. Answers about one target say how it was matched. `freshness` names files that could not be refreshed or were only partly read, and notes that failed to load.
+- **Reasons in recorded facts and links.** They can say `why`, what was `rejected`, what happens `if_broken`, and their `source`.
+- **Explorer Start page** with three questions: what does this feature do, what breaks if I change this, and what changed in this branch. Flow, Impact and Changes begin with a one-sentence conclusion.
+- `limit` for `impact_analysis` and `the-cartographer impact`.
+
+### Changed
+- **A call link is certain only with evidence.** The source has to show what the name means at the call: a declaration in the same file, an import, or the type of the object. Everything else is marked as inferred, with a confidence of at most 0.72, or as ambiguous at 0.40. Impossible links, such as to a private function in another file or to another language, are no longer made.
+- **A class no longer has a call link to its constructor.** Traces go from the class to its constructors as `CONSTRUCTED_BY`, and the impact of a constructor includes the code that creates its class.
+- Static imports in Java and C#, and imports of a member in Kotlin, lead to the member they name.
+- **Impact follows HTTP routes and events**, and no longer follows containment or files that change together. A class includes its methods, also those in other files, as in Rust and Go. Tests are searched to depth 10, and each one shows the path to the target.
+- **Facts and links that agents record go stale.** Each is tied to the text of the function or line it describes. When that changes or disappears, it is marked stale and its text starts with `[STALE: do not rely on this]`.
+- **PR walkthroughs compare from the merge base**, and say so when the base branch has moved on.
+- **The Claude Code plugin is in `plugins/claude/`** and no longer installs the whole repository. Marketplace plugins start the exact version they were released with. `the-cartographer setup --npx` writes `@latest`.
+- An unknown snapshot name is refused, with the saved names.
+
+### Fixed
+- **The GitHub Action could run commands from a branch name.** Inputs are now passed as variables, not pasted into the script.
+- The first answer in a repository with a broken project file is given, with a warning. Before, it was an error.
+- A button that only sets React state is no longer linked to a function that has the name of the setter.
+- The Explorer says when its server is not running, also in the search, and loads the view again when the server is back. Before, it showed "Failed to fetch".
+- `the-cartographer snapshot` reads changed files first. Before, it could save an old state.
+- The history of a file no longer depends on your git settings and environment, and works for file names with quotes, backslashes and other special characters.
+- The estimated size of an answer no longer depends on how long the refresh took, so the same question gets the same answer.
+- The Explorer updates open pages also for a change made before its first refresh.
+- Traces show calls back to their start and to functions already shown. Before, they were left out of answers that said `complete`.
+- `ticket_context` lists each linked symbol once. Before, a symbol could come several times.
+- The names of tests in the side panel of Impact have room again. The way to a test is on a line of its own.
+- The offline HTML page and `the-cartographer export` say what they leave out, and count only what the page shows.
+- `the-cartographer locate` and `/api/locate` say how many symbols match when they show fewer.
+- Writing `product.yaml`, `knowledge.yaml` or `annotations.yaml` keeps your comments.
+- The Explorer shows the closest names when a symbol is not in the graph. The sentence at the top of Impact mentions the members of a class, and how far away a test is when that is beyond the chosen depth.
+- An index no longer crashes on extremely nested code. A file that is nested too deep to read whole is named in the warnings.
+- A SCIP index only confirms links in files that have not changed since it was made.
+- Notes, `product.yaml` and `knowledge.yaml` are never replaced when they cannot be read, and keep keys that The Cartographer does not know. The lock for this is `.cartographer/graph.db.lock`, a normal file that git ignores.
+- Names from the code are escaped in the HTML export, the PR walkthrough and the Markdown report.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
 - **Install from any harness without installing first.** The plugin configs for Claude Code, Codex, Cursor and Antigravity now start CodeGraph with `npx -y @y-wenbin/codegraph mcp`. New: a Codex plugin and marketplace (`plugins/codex/`, `.agents/plugins/marketplace.json`), a Cursor marketplace (`.cursor-plugin/marketplace.json`), an MCP Registry entry (`server.json`), and one-click install badges in the README.
 - `codegraph setup --harness vscode` for VS Code / GitHub Copilot, and `codegraph setup --npx`.
 - **Calls link to route patterns.** ``fetch(`/orders/${id}`)``, `"/orders/" + id`, `/orders/123` and `/orders?limit=10` now lead to the handler for `/orders/:id` or `/orders`, in the syntax of every supported framework. As in a router, the most specific handler wins. Traces from a button to a table now cross these calls.
-- An Antigravity `SessionStart` hook, equal to the one for Claude Code. Both only refresh real projects.
+- An Antigravity `SessionStart` hook, equal to the one for Claude Code. Both only refresh real projects. (Both have since been removed. See 0.3.0.)
 - **Next.js App Router.** `app/api/orders/[id]/route.ts` is indexed as `/api/orders/:id`, with its exported `GET`, `POST` and other handlers, and also with route groups, catch-all folders and re-exports.
 - **Next.js `pages/api`.** `pages/api/orders/[id].ts` is indexed as `/api/orders/:id` for every method, with its default export as the handler, also inside a wrapper such as `withAuth(handler)`.
 - **NestJS.** `@Controller('orders')` and `@Get(':id')` are joined to `GET /orders/:id`, with the method as the handler. Prefixes from `setGlobalPrefix` and versioning are not known.

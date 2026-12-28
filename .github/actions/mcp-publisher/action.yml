@@ -1,0 +1,18 @@
+name: "Install mcp-publisher"
+description: "Puts a checksum-verified MCP Registry publisher on PATH (Linux x64 runners)."
+
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      env:
+        VERSION: v1.8.28
+        SHA256: 8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943
+      run: |
+        archive="$RUNNER_TEMP/mcp-publisher.tar.gz"
+        curl -fsSL --retry 3 -o "$archive" \
+          "https://github.com/modelcontextprotocol/registry/releases/download/$VERSION/mcp-publisher_linux_amd64.tar.gz"
+        echo "$SHA256  $archive" | sha256sum --check
+        mkdir -p "$RUNNER_TEMP/mcp-publisher"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/mcp-publisher" mcp-publisher
+        echo "$RUNNER_TEMP/mcp-publisher" >> "$GITHUB_PATH"

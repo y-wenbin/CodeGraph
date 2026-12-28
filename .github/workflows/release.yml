@@ -1,16 +1,60 @@
+# A version tag builds the binaries, then publishes to GitHub, npm and the MCP Registry, in that order:
+# the npm launcher downloads from the GitHub release, and the registry checks the npm package.
+# Each publishing job can be re-run after a failure. What is already published is skipped or replaced.
 name: Release
 
 on:
   push:
     tags:
-      - "v*"
+      # No pre-releases: npm would hand them to everyone on @latest
+      - "v[0-9]+.[0-9]+.[0-9]+"
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  preflight:
+    name: Check Versions, Manifests & Launcher
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check that the tag matches the version in Cargo.toml
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "cartographer-cli").version')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+        shell: bash
+
+      - name: Verify harness manifests & skills sync
+        run: python3 scripts/sync_harness_manifests.py --check
+        shell: bash
+
+      - name: Test npm CLI launcher, and the package under the old name
+        run: |
+          npm --prefix packages/npm-cli test
+          npm --prefix packages/npm-cli-legacy test
+        shell: bash
+
+      - uses: ./.github/actions/mcp-publisher
+
+      - name: Validate server.json
+        run: mcp-publisher validate server.json
+        shell: bash
+
   build-ui:
     name: Build & Verify Explorer UI
+    needs: preflight
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,14 +68,6 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: packages/explorer-ui/pnpm-lock.yaml
-
-      - name: Verify harness manifests & skills sync
-        run: python3 scripts/sync_harness_manifests.py --check
-        shell: bash
-
-      - name: Test npm CLI launcher
-        run: npm --prefix packages/npm-cli test
-        shell: bash
 
       - name: Build & test Explorer UI for compile-time embedding
         run: |
@@ -57,27 +93,27 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
             ext: tar.gz
-            bin: codegraph
+            bin: the-cartographer
           - os: macos-latest
             target: x86_64-apple-darwin
             ext: tar.gz
-            bin: codegraph
+            bin: the-cartographer
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             ext: tar.gz
-            bin: codegraph
+            bin: the-cartographer
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             ext: tar.gz
-            bin: codegraph
+            bin: the-cartographer
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             ext: zip
-            bin: codegraph.exe
+            bin: the-cartographer.exe
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             ext: zip
-            bin: codegraph.exe
+            bin: the-cartographer.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -97,7 +133,7 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }} -p codegraph-cli
+        run: cargo build --release --target ${{ matrix.target }} -p cartographer-cli
         shell: bash
 
       - name: Package release archive (Unix)
@@ -105,40 +141,114 @@ jobs:
         run: |
           mkdir -p release-out
           cp target/${{ matrix.target }}/release/${{ matrix.bin }} release-out/
-          tar -czf codegraph-${{ matrix.target }}.tar.gz -C release-out ${{ matrix.bin }}
-          shasum -a 256 codegraph-${{ matrix.target }}.tar.gz > codegraph-${{ matrix.target }}.tar.gz.sha256
+          tar -czf the-cartographer-${{ matrix.target }}.tar.gz -C release-out ${{ matrix.bin }}
+          shasum -a 256 the-cartographer-${{ matrix.target }}.tar.gz > the-cartographer-${{ matrix.target }}.tar.gz.sha256
         shell: bash
 
       - name: Package release archive (Windows)
         if: matrix.ext == 'zip'
         run: |
-          Compress-Archive -Path target/${{ matrix.target }}/release/${{ matrix.bin }} -DestinationPath codegraph-${{ matrix.target }}.zip -Force
-          $hash = (Get-FileHash codegraph-${{ matrix.target }}.zip -Algorithm SHA256).Hash.ToLower()
-          "$hash  codegraph-${{ matrix.target }}.zip" | Out-File -Encoding ascii codegraph-${{ matrix.target }}.zip.sha256
+          Compress-Archive -Path target/${{ matrix.target }}/release/${{ matrix.bin }} -DestinationPath the-cartographer-${{ matrix.target }}.zip -Force
+          $hash = (Get-FileHash the-cartographer-${{ matrix.target }}.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  the-cartographer-${{ matrix.target }}.zip" | Out-File -Encoding ascii the-cartographer-${{ matrix.target }}.zip.sha256
         shell: pwsh
 
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
           path: |
-            codegraph-${{ matrix.target }}.${{ matrix.ext }}
-            codegraph-${{ matrix.target }}.${{ matrix.ext }}.sha256
+            the-cartographer-${{ matrix.target }}.${{ matrix.ext }}
+            the-cartographer-${{ matrix.target }}.${{ matrix.ext }}.sha256
           retention-days: 7
 
-  publish:
+  github-release:
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: artifacts
           merge-multiple: true
 
+      - name: Package plugin folders for marketplaces that take an upload
+        run: |
+          for plugin in antigravity claude codex cursor; do
+            git archive --format=zip --output="artifacts/plugin-$plugin-$GITHUB_REF_NAME.zip" "HEAD:plugins/$plugin"
+          done
+        shell: bash
+
       - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: artifacts/*
+
+  publish-npm:
+    name: Publish to npm
+    needs: github-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm Trusted Publishing, instead of a stored token
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check that npm supports Trusted Publishing
+        run: |
+          npm_version=$(npm --version)
+          if ! printf '11.5.1\n%s\n' "$npm_version" | sort --version-sort --check=quiet; then
+            echo "::error::Trusted Publishing needs npm 11.5.1 or newer, but this Node.js comes with $npm_version. Raise node-version."
+            exit 1
+          fi
+        shell: bash
+
+      - name: Publish, unless this version is already on npm
+        run: |
+          package=$(jq -r '"\(.name)@\(.version)"' packages/npm-cli/package.json)
+          on_npm() { npm view "$package" version --prefer-online > /dev/null 2>&1; }
+          if on_npm; then
+            echo "$package is already published"
+            exit 0
+          fi
+          npm publish ./packages/npm-cli --access public
+          for _ in {1..30}; do
+            if on_npm; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::$package was published but is not visible yet. Re-run this job in a few minutes."
+          exit 1
+        shell: bash
+
+  publish-mcp-registry:
+    name: Publish to MCP Registry
+    needs: publish-npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # proves to the registry that this repository's owner is publishing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/mcp-publisher
+
+      - name: Publish server.json, unless this version is already there
+        run: |
+          mcp-publisher login github-oidc
+          mcp-publisher publish --skip-existing
+        shell: bash

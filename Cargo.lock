@@ -122,6 +122,82 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "cartographer-cli"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "cartographer-graph",
+ "cartographer-parser",
+ "cartographer-store",
+ "clap",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "cartographer-graph"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "cartographer-parser",
+ "cartographer-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "strsim",
+ "tempfile",
+]
+
+[[package]]
+name = "cartographer-parser"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "cartographer-store",
+ "ignore",
+ "rayon",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-c-sharp",
+ "tree-sitter-cpp",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-kotlin-ng",
+ "tree-sitter-matlab",
+ "tree-sitter-php",
+ "tree-sitter-python",
+ "tree-sitter-r",
+ "tree-sitter-ruby",
+ "tree-sitter-rust",
+ "tree-sitter-swift",
+ "tree-sitter-typescript",
+]
+
+[[package]]
+name = "cartographer-store"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+]
+
+[[package]]
 name = "cc"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -176,79 +252,6 @@ name = "clap_lex"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
-
-[[package]]
-name = "codegraph-cli"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "blake3",
- "clap",
- "codegraph-graph",
- "codegraph-parser",
- "codegraph-store",
- "indexmap",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "codegraph-graph"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "codegraph-parser",
- "codegraph-store",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_yaml",
- "tempfile",
-]
-
-[[package]]
-name = "codegraph-parser"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "blake3",
- "codegraph-store",
- "ignore",
- "rayon",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_yaml",
- "tempfile",
- "tree-sitter",
- "tree-sitter-c",
- "tree-sitter-c-sharp",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-kotlin-ng",
- "tree-sitter-matlab",
- "tree-sitter-php",
- "tree-sitter-python",
- "tree-sitter-r",
- "tree-sitter-ruby",
- "tree-sitter-rust",
- "tree-sitter-swift",
- "tree-sitter-typescript",
-]
-
-[[package]]
-name = "codegraph-store"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "rusqlite",
- "serde",
- "serde_yaml",
- "tempfile",
-]
 
 [[package]]
 name = "colorchoice"

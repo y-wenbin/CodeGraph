@@ -1,6 +1,6 @@
-# Contributing to CodeGraph
+# Contributing to The Cartographer
 
-Thank you for contributing to **CodeGraph**!
+Thank you for contributing to **The Cartographer**!
 
 ## Development Prerequisites
 

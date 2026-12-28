@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "codegraph": {
+    "the-cartographer": {
       "transport": "streamable-http",
       "url": "http://127.0.0.1:7421/mcp"
     }

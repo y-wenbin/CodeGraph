@@ -40,9 +40,9 @@ export function MapView({ focus, onClearFocus, theme }: { focus: MapFocus | null
   const engine = useRef<ChartEngine | null>(null);
   const picked = useRef<string | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
-  const [layout, setLayout] = useKept<Layout>("codegraph.layout", ["ring", "web", "tree"], "ring");
-  const [colorBy, setColorBy] = useKept<ColorBy>("codegraph.colour", ["group", "kind"], "group");
-  const [panel, setPanel] = useKept("codegraph.map-panel", ["open", "closed"], "open");
+  const [layout, setLayout] = useKept<Layout>("cartographer.layout", ["ring", "web", "tree"], "ring");
+  const [colorBy, setColorBy] = useKept<ColorBy>("cartographer.colour", ["group", "kind"], "group");
+  const [panel, setPanel] = useKept("cartographer.map-panel", ["open", "closed"], "open");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [hidden, setHidden] = useState<{ groups: Set<string>; kinds: Set<Kind>; provenances: Set<ProvenanceLayer> }>({
     groups: new Set(),
@@ -79,7 +79,6 @@ export function MapView({ focus, onClearFocus, theme }: { focus: MapFocus | null
       engine.current = null;
     };
     // The engine outlives every change of layout; `layout` only says where it starts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selected = route.id ? model.byId.get(route.id) : undefined;
@@ -144,8 +143,8 @@ export function MapView({ focus, onClearFocus, theme }: { focus: MapFocus | null
   if (atlas.syms.length === 0) {
     return (
       <Empty icon="map" title="Nothing to map yet">
-        <p>CodeGraph found no symbols in this folder. Check that it holds code in a supported language, then index it.</p>
-        <Command text="codegraph index" />
+        <p>The Cartographer found no symbols in this folder. Check that it holds code in a supported language, then index it.</p>
+        <Command text="the-cartographer index" />
       </Empty>
     );
   }

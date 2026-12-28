@@ -1,11 +1,11 @@
 {
-  "name": "y-wenbin-codegraph",
+  "name": "y-wenbin-the-cartographer",
   "interface": {
-    "displayName": "CodeGraph"
+    "displayName": "The Cartographer"
   },
   "plugins": [
     {
-      "name": "codegraph",
+      "name": "the-cartographer",
       "source": {
         "source": "local",
         "path": "./plugins/codex"

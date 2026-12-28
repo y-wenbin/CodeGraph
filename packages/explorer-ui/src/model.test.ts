@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { elevationOf } from "./chart/elevation";
-import { buildModel, isInferred, provenanceLayerOf, suggestions, untested, verb } from "./model";
+import { buildModel, dataStores, isInferred, mostUsed, partsOf, provenanceLayerOf, restingOnInference, suggestions, untested, untestedByModule, verb } from "./model";
 import type { FullGraph } from "./types";
 
 const node = (id: string, kind: string) => ({ id, kind, name: id, file: "a.ts", line: 1, end: 9, module: null, hub: false });
@@ -33,15 +33,72 @@ describe("model", () => {
     expect(untested(model).map((n) => n.id)).toEqual(["bare"]);
   });
 
+  it("counts per module how much code no test calls", () => {
+    const nodes = graph.nodes.map((n) => ({ ...n, module: n.kind === "function" ? "m" : null }));
+    expect(untestedByModule(buildModel({ ...graph, nodes }))).toEqual([{ id: "m", name: "m", bare: 1, total: 2 }]);
+  });
+
+  it("lists who writes and reads each table and event once, the busiest first", () => {
+    const stores = dataStores(buildModel({
+      ...graph,
+      nodes: [node("save", "function"), node("quiet", "table"), node("orders", "table"), node("paid", "event")],
+      edges: [
+        [0, 2, "WRITES_TABLE", "AST_EXTRACTED"],
+        [0, 2, "WRITES_TABLE", "INFERRED"],
+        [0, 2, "READS_TABLE", "AST_EXTRACTED"],
+        [0, 3, "SUBSCRIBES_EVENT", "AST_EXTRACTED"],
+        [0, 1, "RELATED", "AST_EXTRACTED"],
+      ],
+    }));
+    expect(stores.map((s) => [s.id, s.writers, s.readers])).toEqual([["orders", ["save"], ["save"]], ["paid", [], ["save"]], ["quiet", [], []]]);
+  });
+
   it("suggests starting points with real names", () => {
     const nodes = [...graph.nodes, node("button", "ui_element")];
     const more = buildModel({ ...graph, nodes, edges: [...graph.edges, [5, 0, "CALLS", "AST_EXTRACTED"]] });
     expect(suggestions(more).map((n) => n.id)).toEqual(["pay", "bare"]);
   });
 
+  it("ranks the most used code, counting neither tests nor guesses", () => {
+    const more = buildModel({ ...graph, edges: [...graph.edges, [0, 4, "CALLS", "INFERRED"]] });
+    expect(mostUsed(more, 3).map((u) => [u.node.id, u.users])).toEqual([["save", 2]]);
+  });
+
+  it("carries doubt outward from an inferred link, unless a solid path also exists", () => {
+    const chain = buildModel({
+      ...graph,
+      nodes: ["subject", "guess", "behind", "both"].map((id) => node(id, "function")),
+      edges: [
+        [1, 0, "CALLS", "INFERRED"],
+        [2, 1, "CALLS", "AST_EXTRACTED"],
+        [3, 1, "CALLS", "AST_EXTRACTED"],
+        [3, 0, "CALLS", "AST_EXTRACTED"],
+      ],
+    });
+    const reached = [{ node_id: "behind", depth: 2 }, { node_id: "both", depth: 1 }, { node_id: "guess", depth: 1 }, { node_id: "unknown", depth: 1 }];
+    expect([...restingOnInference(chain, "subject", reached)].sort()).toEqual(["behind", "guess"]);
+  });
+
+  it("follows a route to the code behind it", () => {
+    const routed = buildModel({
+      ...graph,
+      nodes: [node("handler", "function"), node("route", "route"), node("caller", "function"), node("note", "concept")],
+      edges: [[0, 1, "EXPOSES_ROUTE", "INFERRED"], [2, 1, "CALLS_ROUTE", "FRAMEWORK_RULE"], [3, 0, "RATIONALE_FOR", "AGENT_INFERRED"]],
+    });
+    expect([...restingOnInference(routed, "handler", [{ node_id: "route", depth: 1 }, { node_id: "caller", depth: 2 }])]).toEqual(["route", "caller"]);
+    expect(routed.byId.get("handler")!.fanIn).toBe(0);
+  });
+
+  it("finds the code a feature is built from", () => {
+    const feature = buildModel({ ...graph, nodes: [...graph.nodes, node("checkout", "feature")], edges: [[0, 5, "IMPLEMENTS_FEATURE", "PRODUCT_MANIFEST"], [1, 5, "IMPLEMENTS_FEATURE", "PRODUCT_MANIFEST"]] });
+    expect(partsOf(feature, "checkout").map((n) => n.id)).toEqual(["pay", "save"]);
+    expect(partsOf(feature, "save")).toEqual([]);
+  });
+
   it("reads correctly from both ends of a link", () => {
     expect(verb("VERIFIED_BY_E2E", "in")).toBe("Checked by");
     expect(verb("CALLS", "out")).toBe("Calls");
+    expect(verb("CONSTRUCTED_BY", "in")).toBe("Constructs");
     expect(verb("SOMETHING_NEW")).toBe("something new");
   });
 

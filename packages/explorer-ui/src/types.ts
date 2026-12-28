@@ -1,16 +1,17 @@
+/** The answers of the HTTP API, with the fields that the Explorer reads. `api.ts` has already flattened their lists by file. */
+
+import type { Listed } from "./lists";
+
 export interface GraphNode {
   id: string;
   kind: string;
   name: string;
-  qualified_name: string;
   file_path: string;
   start_line: number;
   end_line: number;
   signature: string;
   docstring: string;
   summary: string;
-  community_id: string | null;
-  metrics_json: string;
 }
 
 export interface GraphEdge {
@@ -20,7 +21,6 @@ export interface GraphEdge {
   provenance: string;
   confidence: number;
   line: number;
-  metadata_json: string;
 }
 
 export interface Community {
@@ -29,8 +29,6 @@ export interface Community {
   level: number;
   name: string;
   summary: string;
-  cohesion: number;
-  node_count: number;
 }
 
 export interface Annotation {
@@ -42,45 +40,10 @@ export interface Annotation {
   updated_at: number;
 }
 
-export interface ArchDomainEntry {
-  id: string;
-  name: string;
-  level: number;
-  node_count: number;
-  cohesion: number;
-  summary: string;
-  entry_points: string[];
-}
-
-export interface InterDomainEdge {
-  from: string;
-  to: string;
-  count: number;
-}
-
-export interface ArchMapResult {
-  level: string;
-  total_files: number;
-  total_nodes: number;
-  total_edges: number;
-  domains: ArchDomainEntry[];
-  inter_domain_edges: InterDomainEdge[];
-  utility_hubs: string[];
-  circular_dependencies: string[][];
-}
-
-export interface ModuleDetail {
-  community: Community;
-  child_modules: Community[];
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-}
-
 export interface ProductRef {
   id: string;
   name: string;
   kind: string;
-  provider?: string;
   url?: string;
   status?: string;
 }
@@ -94,104 +57,62 @@ export interface NodeProductContext {
 }
 
 export interface CapabilityProfile {
-  languages: string[];
   has_git: boolean;
-  has_ui_layer: boolean;
-  ui_frameworks: string[];
-  has_product_manifest: boolean;
-  has_custom_config: boolean;
-  ticket_sources: string[];
-  design_sources: string[];
-  available_scip_indexers: string[];
   counts: Record<string, number>;
 }
 
-export interface ProductMapFeature {
-  id: string;
-  name: string;
-  summary: string;
-  prototypes: ProductRef[];
-  ui_elements: ProductRef[];
-  tickets: ProductRef[];
-  flags: string[];
-  code_node_count: number;
-}
-
 export interface ProductMapResult {
-  status: string;
-  features: ProductMapFeature[];
   prototypes: ProductRef[];
-  ui_surfaces: ProductRef[];
-  tickets: ProductRef[];
 }
 
-export interface UxTraceResult {
+export interface UxTraceResult extends Completeness {
   entry_id: string;
   entry_name: string;
-  entry_kind: string;
   entry_location: string;
   linked_prototypes: ProductRef[];
-  linked_features: ProductRef[];
   e2e_tests: ProductRef[];
   steps: FlowStep[];
 }
 
 export interface StaleImplementation {
   prototype_id: string;
-  prototype_name: string;
-  provider: string;
-  prototype_updated_ts: number;
-  code_node_id: string;
-  code_file: string;
-  code_last_modified_ts: number;
 }
 
 export interface DesignDriftReport {
   status: string;
   stale_implementations: StaleImplementation[];
-  unlinked_ui_surfaces: string[];
-  unimplemented_prototypes: string[];
 }
 
-export interface AgentConcept {
+/** What an agent wrote down, and whether the code still reads as it did then. */
+export interface AgentNote {
   id: string;
   kind: string;
+  why?: string;
+  rejected?: string;
+  if_broken?: string;
+  /** Where the reason comes from, such as a ticket. */
+  source?: string;
+  source_file: string;
+  line: number;
+  verified_commit: string;
+  author: string;
+  approved: boolean;
+  stale: boolean;
+  stale_reason: string;
+  updated_at: number;
+}
+
+export interface AgentConcept extends AgentNote {
   name: string;
   summary: string;
-  rationale: string;
-  source_file: string;
-  line: number;
-  verified_commit: string;
-  author: string;
-  approved: boolean;
-  stale: boolean;
-  stale_reason: string;
-  updated_at: number;
 }
 
-export interface AgentLink {
-  id: string;
+export interface AgentLink extends AgentNote {
   src_id: string;
   dst_id: string;
-  kind: string;
-  rationale: string;
-  source_file: string;
-  line: number;
-  verified_commit: string;
-  author: string;
-  approved: boolean;
-  stale: boolean;
-  stale_reason: string;
-  updated_at: number;
 }
 
 export interface NodeKnowledgeView {
-  concepts: AgentConcept[];
-  links: AgentLink[];
-}
-
-export interface KnowledgeManifest {
-  version: number;
   concepts: AgentConcept[];
   links: AgentLink[];
 }
@@ -205,33 +126,58 @@ export interface EgoGraphResponse {
   agent_knowledge?: NodeKnowledgeView | null;
 }
 
-export interface LocateHit {
-  node: GraphNode;
+/** What the server says when a name stands for no symbol, or for more than one. */
+export interface Unresolved {
+  status: "not_found" | "ambiguous";
+  requested: string;
+  candidates: Array<{ id: string; name: string; kind: string; location: string }>;
+  candidates_total: number;
+}
+
+export interface LocateHit extends Listed {
   score: number;
 }
 
-export interface ImpactEntry {
-  node_id: string;
-  name: string;
-  kind: string;
-  location: string;
+export interface ImpactEntry extends Listed {
   depth: number;
   via_kind: string;
+  /** For tests: the names between the subject and the test, nearest to the subject first. */
+  path?: string[];
 }
 
 export interface CoChangeWarning {
   source_file: string;
   coupled_file: string;
   confidence: number;
-  metadata_json: string;
 }
 
-export interface ImpactReport {
+export interface AnswerReason {
+  code: string;
+  /** A full sentence. */
+  message: string;
+}
+
+/** What a report says about its own gaps. */
+export interface Completeness {
+  status: string;
+  /** Why `status` is `partial`. */
+  reasons?: AnswerReason[];
+  /** Entries a limit left out, by list. */
+  omitted?: Record<string, number>;
+}
+
+export interface ImpactReport extends Completeness {
   targets: string[];
+  /** Symbols inside the targets, such as the methods of a class, that count as targets too. */
+  members_included?: number;
   max_depth: number;
+  /** How far tests were searched, which can be further than `max_depth`. */
+  tests_max_depth?: number;
   affected_symbols: ImpactEntry[];
   affected_files: string[];
   tests_to_run: ImpactEntry[];
+  /** Set whenever `tests_to_run` is empty. */
+  no_tests_reason?: AnswerReason;
   git_co_change_warnings: CoChangeWarning[];
 }
 
@@ -246,7 +192,7 @@ export interface FlowStep {
   provenance: string;
 }
 
-export interface TraceFlowResult {
+export interface TraceFlowResult extends Completeness {
   entry_id: string;
   entry_name: string;
   entry_location: string;
@@ -255,7 +201,6 @@ export interface TraceFlowResult {
 
 export interface ChurnHotspot {
   file_path: string;
-  lang: string;
   loc: number;
   git_churn: number;
   symbol_count: number;
@@ -263,8 +208,6 @@ export interface ChurnHotspot {
 
 export interface ArchitectureHealth {
   circular_dependencies: string[][];
-  utility_hubs: string[];
-  untested_symbols: GraphNode[];
   churn_hotspots: ChurnHotspot[];
 }
 
@@ -275,7 +218,6 @@ export interface SourceLine {
 
 export interface SourceSlice {
   path: string;
-  total_lines: number;
   start_line: number;
   end_line: number;
   lines: SourceLine[];
@@ -288,8 +230,6 @@ export interface StatsResponse {
     edges: number;
     communities: number;
     annotations: number;
-    journal_mode: string;
-    by_provenance: Record<string, number>;
   };
   git_head: string;
   revision: number;
@@ -317,21 +257,16 @@ export interface RepoEntry {
   repo_id: string;
   repo_name: string;
   repo_root: string;
-  files_count: number;
-  nodes_count: number;
-  last_indexed_at: number;
 }
 
 export interface ReposResponse {
   active_repo_id: string;
-  active_repo_root: string;
   repos: RepoEntry[];
 }
 
 export interface Snapshot {
   name: string;
   git_head: string;
-  created_at: number;
 }
 
 export interface GitRefEntry {
@@ -347,12 +282,8 @@ export interface SnapshotEdge {
   provenance: string;
 }
 
-export interface PrWalkthroughSummary {
-  base_ref: string;
-  head_ref: string;
+export interface PrWalkthroughSummary extends Completeness {
   changed_files: string[];
-  added_files: string[];
-  deleted_files: string[];
   new_cycles: string[][];
   resolved_cycles: string[][];
   tests_to_run: ImpactEntry[];
@@ -360,7 +291,6 @@ export interface PrWalkthroughSummary {
   affected_prototypes: ProductRef[];
   affected_features: ProductRef[];
   related_tickets: ProductRef[];
-  git_co_change_warnings: CoChangeWarning[];
 }
 
 export interface GraphDiff {

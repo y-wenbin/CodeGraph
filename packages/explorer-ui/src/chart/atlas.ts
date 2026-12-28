@@ -1,4 +1,5 @@
 import { isMark, provenanceBit, provenanceLayerOf, type Model, type ModelNode } from "../model";
+import { OLD_PROJECT_DIR } from "../oldName";
 import { elevationOf } from "./elevation";
 
 /** How many group colours exist. Later groups share the neutral one: a repeated hue would lie. */
@@ -76,8 +77,8 @@ export interface Atlas {
 export const isDependency = (kind: string): boolean => kind !== "CONTAINS" && kind !== "CO_CHANGES_WITH" && kind !== "RELATED";
 
 const LOOSE = "loose";
-/** Features and tickets are kept in CodeGraph's own folder. To a reader they are the product. */
-const nameOf = (name: string) => (name === LOOSE ? "Product and design" : name === ".codegraph" ? "Product" : name);
+/** Features and tickets are kept in The Cartographer's own folder. To a reader they are the product. */
+const nameOf = (name: string) => (name === LOOSE ? "Product and design" : name === ".cartographer" || name === OLD_PROJECT_DIR ? "Product" : name);
 
 /** Orders items so that the most strongly linked end up beside each other. */
 function chain(ids: number[], weight: (a: number, b: number) => number, size: (a: number) => number): number[] {

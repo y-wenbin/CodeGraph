@@ -1,177 +1,76 @@
-import ELKApi, { type ELK as ElkInstance, type ElkNode } from "elkjs/lib/elk-api.js";
+import ELKApi, { type ELK as ElkInstance } from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
 
-export interface VisualNode {
+export interface LayoutNode {
   id: string;
   label: string;
-  subtitle: string;
-  kind: string;
-  badge?: string;
-  highlighted?: boolean;
-  isCenter?: boolean;
 }
 
-export interface VisualEdge {
+export interface LayoutEdge {
   id: string;
   source: string;
   target: string;
-  label: string;
-  provenance?: string;
 }
 
-export interface PositionedNode extends VisualNode {
+export interface LaidOutNode extends LayoutNode {
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-export interface PositionedEdge extends VisualEdge {
-  points: Array<{ x: number; y: number }>;
+/** More cards than this are no longer readable, and slow to place. */
+const MAX_NODES = 48;
+const MAX_EDGES = 120;
+const CARD_HEIGHT = 58;
+
+/** A classic worker, because the script of ELK is not a module. */
+export function createBrowserElk(workerFactory = (url?: string) => new Worker(url ?? elkWorkerUrl)): ElkInstance {
+  return new ELKApi({ workerUrl: elkWorkerUrl, algorithms: ["layered"], workerFactory });
 }
 
-export interface LayoutGraphResult {
-  width: number;
-  height: number;
-  nodes: PositionedNode[];
-  edges: PositionedEdge[];
-  truncatedCount: number;
-}
+let elk: Promise<ElkInstance> | null = null;
 
-const MAX_RENDERED_NODES = 48;
-let elkPromise: Promise<ElkInstance> | null = null;
-
-export function getElkWorkerUrl(): string {
-  return elkWorkerUrl;
-}
-
-/**
- * Constructs a classic (non-module) Web Worker ELK engine compatible across
- * Chrome, Safari, Firefox, Edge, and embedded WebViews.
- */
-export function createBrowserElk(
-  workerFactory?: (url?: string) => Worker
-): ElkInstance {
-  return new ELKApi({
-    workerUrl: elkWorkerUrl,
-    algorithms: ["layered"],
-    workerFactory:
-      workerFactory ??
-      ((url?: string) => {
-        // Classic script worker (no `{ type: "module" }`) works identically across
-        // Chrome 4+, Safari 4+, Firefox 3.5+, and Edge 12+.
-        return new Worker(url ?? elkWorkerUrl);
-      }),
+function getElk(): Promise<ElkInstance> {
+  elk ??= startElk().catch((error) => {
+    elk = null;
+    throw error;
   });
+  return elk;
 }
 
-async function getElk(): Promise<ElkInstance> {
-  if (!elkPromise) {
-    elkPromise = (async () => {
-      if (import.meta.env.MODE === "test") {
-        // Node/Vitest environment has no browser Web Worker global.
-        // Vite statically replaces `import.meta.env.MODE` with `"production"` during
-        // `vite build`, dead-code-eliminating `elk.bundled.js` from browser bundles.
-        const { default: BundledELK } = await import("elkjs/lib/elk.bundled.js");
-        return new BundledELK({ algorithms: ["layered"] });
-      }
-      if (typeof Worker !== "undefined") {
-        return createBrowserElk();
-      }
-      throw new Error("Web Workers are not available in this browser environment.");
-    })().catch((err) => {
-      elkPromise = null;
-      throw err;
-    });
+async function startElk(): Promise<ElkInstance> {
+  // Node has no web workers. A build replaces MODE, which keeps this large file out of the bundle.
+  if (import.meta.env.MODE === "test") {
+    const { default: BundledELK } = await import("elkjs/lib/elk.bundled.js");
+    return new BundledELK({ algorithms: ["layered"] });
   }
-  return elkPromise;
+  return createBrowserElk();
 }
 
-/**
- * Slices large node sets to the semantic-zoom budget (<=48 nodes) and runs
- * ELK's deterministic layered algorithm off the main thread via Web Worker
- * so the UI stays responsive and never produces a hairball.
- */
-export async function layoutSemanticSlice(
-  rawNodes: VisualNode[],
-  rawEdges: VisualEdge[],
-  direction: "RIGHT" | "DOWN" = "RIGHT"
-): Promise<LayoutGraphResult> {
-  const truncatedCount = Math.max(0, rawNodes.length - MAX_RENDERED_NODES);
-  const slicedNodes = rawNodes.slice(0, MAX_RENDERED_NODES);
-  const allowed = new Set(slicedNodes.map((n) => n.id));
-  const slicedEdges = rawEdges
-    .filter((e) => allowed.has(e.source) && allowed.has(e.target) && e.source !== e.target)
-    .slice(0, 120);
+/** Places the first `MAX_NODES` nodes in layers from left to right, so that every link points right. */
+export async function layoutSemanticSlice(nodes: LayoutNode[], edges: LayoutEdge[]): Promise<LaidOutNode[]> {
+  const placed = new Map(nodes.slice(0, MAX_NODES).map((n) => [n.id, n]));
+  if (placed.size === 0) return [];
+  const drawn = edges
+    .filter((e) => placed.has(e.source) && placed.has(e.target) && e.source !== e.target)
+    .slice(0, MAX_EDGES);
 
-  if (slicedNodes.length === 0) {
-    return { width: 640, height: 320, nodes: [], edges: [], truncatedCount };
-  }
-
-  const elkGraph: ElkNode = {
+  const laid = await (await getElk()).layout({
     id: "root",
     layoutOptions: {
       "elk.algorithm": "layered",
-      "elk.direction": direction,
+      "elk.direction": "RIGHT",
       "elk.spacing.nodeNode": "28",
       "elk.layered.spacing.nodeNodeBetweenLayers": "64",
       "elk.edgeRouting": "ORTHOGONAL",
     },
-    children: slicedNodes.map((n) => ({
+    children: [...placed.values()].map((n) => ({
       id: n.id,
       width: Math.max(176, Math.min(260, n.label.length * 8 + 70)),
-      height: 58,
+      height: CARD_HEIGHT,
     })),
-    edges: slicedEdges.map((e) => ({
-      id: e.id,
-      sources: [e.source],
-      targets: [e.target],
-    })),
-  };
-
-  const elk = await getElk();
-  const laid = await elk.layout(elkGraph);
-  const nodeMeta = new Map(slicedNodes.map((n) => [n.id, n]));
-  const edgeMeta = new Map(slicedEdges.map((e) => [e.id, e]));
-
-  const nodes: PositionedNode[] = (laid.children ?? []).map((c) => {
-    const meta = nodeMeta.get(c.id)!;
-    return {
-      ...meta,
-      x: c.x ?? 0,
-      y: c.y ?? 0,
-      width: c.width ?? 190,
-      height: c.height ?? 58,
-    };
+    edges: drawn.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
   });
-
-  const nodePos = new Map(nodes.map((n) => [n.id, n]));
-  const edges: PositionedEdge[] = (laid.edges ?? []).map((e) => {
-    const meta = edgeMeta.get(e.id)!;
-    const pts: Array<{ x: number; y: number }> = [];
-    for (const sec of e.sections ?? []) {
-      pts.push(sec.startPoint);
-      for (const bp of sec.bendPoints ?? []) {
-        pts.push(bp);
-      }
-      pts.push(sec.endPoint);
-    }
-    if (pts.length === 0) {
-      const s = nodePos.get(meta.source);
-      const t = nodePos.get(meta.target);
-      if (s && t) {
-        pts.push({ x: s.x + s.width, y: s.y + s.height / 2 });
-        pts.push({ x: t.x, y: t.y + t.height / 2 });
-      }
-    }
-    return { ...meta, points: pts };
-  });
-
-  return {
-    width: Math.max(640, (laid.width ?? 640) + 64),
-    height: Math.max(360, (laid.height ?? 360) + 64),
-    nodes,
-    edges,
-    truncatedCount,
-  };
+  return (laid.children ?? []).map(({ id, x = 0, y = 0, width = 176, height = CARD_HEIGHT }) => ({ ...placed.get(id)!, x, y, width, height }));
 }

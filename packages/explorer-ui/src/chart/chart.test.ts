@@ -9,10 +9,10 @@ import { settleWeb } from "./web";
 function sample(domains = 6, perModule = 24): FullGraph {
   const graph: FullGraph = { communities: [], nodes: [], edges: [], files: [] };
   for (let d = 0; d < domains; d++) {
-    graph.communities.push({ id: `d${d}`, parent_id: null, level: 0, name: `pkg/d${d}`, summary: "", cohesion: 0, node_count: 0 });
+    graph.communities.push({ id: `d${d}`, parent_id: null, level: 0, name: `pkg/d${d}`, summary: "" });
     for (let m = 0; m < 3; m++) {
       const mod = `d${d}m${m}`;
-      graph.communities.push({ id: mod, parent_id: `d${d}`, level: 1, name: mod, summary: "", cohesion: 0.5, node_count: 0 });
+      graph.communities.push({ id: mod, parent_id: `d${d}`, level: 1, name: mod, summary: "" });
       for (let i = 0; i < perModule; i++) {
         graph.nodes.push({ id: `${mod}_${i}`, kind: "function", name: `f${i}`, file: `${mod}.ts`, line: i, end: i + 4, module: mod, hub: false });
       }

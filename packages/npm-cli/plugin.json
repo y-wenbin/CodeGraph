@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "the-cartographer",
+  "version": "0.3.0",
+  "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
+  "author": {
+    "name": "y-wenbin",
+    "url": "https://github.com/y-wenbin"
+  },
+  "homepage": "https://github.com/y-wenbin/the-cartographer",
+  "repository": "https://github.com/y-wenbin/the-cartographer",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["mcp", "code-graph", "codebase", "knowledge-graph", "sqlite"]
+}

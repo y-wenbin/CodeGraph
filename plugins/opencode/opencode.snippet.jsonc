@@ -1,11 +1,11 @@
 {
   // Merge into ~/.config/opencode/opencode.jsonc or ./opencode.json
-  // Or run: opencode mcp add codegraph -- codegraph mcp
+  // Or run: opencode mcp add the-cartographer -- the-cartographer mcp
   "mcp": {
     "servers": {
-      "codegraph": {
+      "the-cartographer": {
         "type": "local",
-        "command": ["codegraph", "mcp"],
+        "command": ["the-cartographer", "mcp"],
         "disabled": false
       }
     }

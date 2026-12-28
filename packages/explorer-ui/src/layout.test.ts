@@ -1,93 +1,52 @@
 import { describe, expect, it } from "vitest";
-import {
-  createBrowserElk,
-  getElkWorkerUrl,
-  layoutSemanticSlice,
-  type VisualEdge,
-  type VisualNode,
-} from "./layout";
+import { createBrowserElk, layoutSemanticSlice, type LaidOutNode, type LayoutEdge } from "./layout";
 
-describe("ELK Semantic-Zoom Layout Engine", () => {
-  it("backtest: lays out httpx-like 6-domain graph cleanly without overlaps", async () => {
-    const domains: VisualNode[] = [
-      { id: "client", label: "client.py", subtitle: "26 symbols", kind: "domain" },
-      { id: "models", label: "models.py", subtitle: "31 symbols", kind: "domain" },
-      { id: "transport", label: "transport.py", subtitle: "20 symbols", kind: "domain" },
-      { id: "auth", label: "auth.py", subtitle: "15 symbols", kind: "domain" },
-      { id: "exceptions", label: "exceptions.py", subtitle: "20 symbols", kind: "domain" },
-      { id: "utils", label: "utils.py", subtitle: "10 symbols", kind: "domain" },
+const nodes = (...ids: string[]) => ids.map((id) => ({ id, label: id }));
+const links = (...pairs: Array<[string, string]>): LayoutEdge[] => pairs.map(([source, target]) => ({ id: `${source}|${target}`, source, target }));
+const overlap = (a: LaidOutNode, b: LaidOutNode) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+describe("layered layout", () => {
+  it("lets no two cards overlap and every link point right", async () => {
+    const graphs: Array<[string[], Array<[string, string]>]> = [
+      [
+        ["client", "models", "transport", "auth", "exceptions", "utils"],
+        [["client", "models"], ["client", "transport"], ["client", "auth"], ["transport", "exceptions"], ["models", "utils"]],
+      ],
+      [
+        ["LARK-88", "Express Checkout", "Checkout Artifact", "Checkout Framer", "Pay Now", "POST /api/orders"],
+        [["Express Checkout", "LARK-88"], ["Express Checkout", "Checkout Artifact"], ["Express Checkout", "Checkout Framer"], ["Pay Now", "Express Checkout"], ["Pay Now", "POST /api/orders"]],
+      ],
     ];
-    const edges: VisualEdge[] = [
-      { id: "e1", source: "client", target: "models", label: "18" },
-      { id: "e2", source: "client", target: "transport", label: "12" },
-      { id: "e3", source: "client", target: "auth", label: "7" },
-      { id: "e4", source: "transport", target: "exceptions", label: "5" },
-      { id: "e5", source: "models", target: "utils", label: "4" },
-    ];
-
-    const res = await layoutSemanticSlice(domains, edges, "RIGHT");
-    expect(res.nodes).toHaveLength(6);
-    expect(res.edges).toHaveLength(5);
-    expect(res.truncatedCount).toBe(0);
-    // Verify no two nodes share identical bounding coordinates
-    const coords = new Set(res.nodes.map((n) => `${Math.round(n.x)},${Math.round(n.y)}`));
-    expect(coords.size).toBe(6);
-  });
-
-  it("forward stress test: handles 10,000-node input cleanly via semantic zoom slicing in <500ms", async () => {
-    const nodes: VisualNode[] = [];
-    const edges: VisualEdge[] = [];
-    for (let i = 0; i < 10_000; i++) {
-      nodes.push({
-        id: `sym_${i}`,
-        label: `symbol_${i}`,
-        subtitle: `src/mod_${i % 50}.ts:${i}`,
-        kind: i % 5 === 0 ? "class" : "function",
-      });
-      if (i > 0 && i % 3 === 0) {
-        edges.push({
-          id: `e_${i}`,
-          source: `sym_${i - 1}`,
-          target: `sym_${i}`,
-          label: "CALLS",
-        });
-      }
+    for (const [ids, pairs] of graphs) {
+      const laid = await layoutSemanticSlice(nodes(...ids), links(...pairs));
+      expect(laid.map((n) => n.id)).toEqual(ids);
+      expect(laid.filter((a, i) => laid.slice(i + 1).some((b) => overlap(a, b)))).toEqual([]);
+      const x = (id: string) => laid.find((n) => n.id === id)!.x;
+      for (const [from, to] of pairs) expect(x(from), `${from} -> ${to}`).toBeLessThan(x(to));
     }
-
-    const t0 = performance.now();
-    const res = await layoutSemanticSlice(nodes, edges, "RIGHT");
-    const elapsed = performance.now() - t0;
-
-    expect(res.nodes.length).toBeLessThanOrEqual(48);
-    expect(res.truncatedCount).toBe(10_000 - 48);
-    expect(elapsed).toBeLessThan(500);
   });
 
-  it("forward test: Zoom 0 Product & Design map lays out Ticket -> Feature -> Prototype -> Button -> Route cleanly", async () => {
-    const nodes: VisualNode[] = [
-      { id: "ticket::LARK-88", label: "LARK-88", subtitle: "lark_bitable", kind: "ticket", badge: "IN PROGRESS" },
-      { id: "feature::checkout", label: "Express Checkout", subtitle: "2 code · 1 UI", kind: "feature", badge: "FEATURE" },
-      { id: "proto::claude", label: "Checkout Artifact", subtitle: "claude_artifact", kind: "prototype", badge: "CLAUDE" },
-      { id: "proto::framer", label: "Checkout Framer", subtitle: "framer", kind: "prototype", badge: "FRAMER" },
-      { id: "ui::pay", label: "Pay Now", subtitle: "ui_element", kind: "ui_element" },
-      { id: "route::orders", label: "POST /api/orders", subtitle: "route", kind: "route" },
-    ];
-    const edges: VisualEdge[] = [
-      { id: "e1", source: "feature::checkout", target: "ticket::LARK-88", label: "TRACKED_BY" },
-      { id: "e2", source: "feature::checkout", target: "proto::claude", label: "DESIGNED_IN" },
-      { id: "e3", source: "feature::checkout", target: "proto::framer", label: "DESIGNED_IN" },
-      { id: "e4", source: "ui::pay", target: "feature::checkout", label: "IMPLEMENTS" },
-      { id: "e5", source: "ui::pay", target: "route::orders", label: "CALLS_ROUTE" },
-    ];
-    const res = await layoutSemanticSlice(nodes, edges, "RIGHT");
-    expect(res.nodes).toHaveLength(6);
-    expect(res.edges).toHaveLength(5);
+  it("places the first 48 of 10,000 nodes in under 500 ms", async () => {
+    const ids = Array.from({ length: 10_000 }, (_, i) => `symbol_${i}`);
+    const pairs = ids.flatMap((id, i): Array<[string, string]> => (i > 0 && i % 3 === 0 ? [[ids[i - 1], id]] : []));
+    const started = performance.now();
+    const laid = await layoutSemanticSlice(nodes(...ids), links(...pairs));
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(laid.map((n) => n.id)).toEqual(ids.slice(0, 48));
   });
 
-  it("cross-browser Web Worker test: uses classic non-module Worker with elk-worker.min.js URL", async () => {
-    const workerUrl = getElkWorkerUrl();
-    expect(workerUrl).toContain("elk-worker.min.js");
+  it("keeps callers left of the subject and callees right", async () => {
+    const laid = await layoutSemanticSlice(
+      nodes("walk", "parse_source_file", "walk_children", "try_extract_call"),
+      links(["parse_source_file", "walk"], ["walk", "walk_children"], ["walk", "try_extract_call"])
+    );
+    const [centre, caller, ...callees] = laid.map((n) => n.x);
+    expect(caller).toBeLessThan(centre);
+    for (const x of callees) expect(x).toBeGreaterThan(centre);
+  });
 
+  it("starts a classic worker with the script of ELK, for the one algorithm in use", async () => {
     let seenUrl: string | undefined;
     let terminated = false;
     const posted: Array<{ id: number; cmd: string; algorithms?: string[]; graph?: unknown }> = [];
@@ -112,7 +71,7 @@ describe("ELK Semantic-Zoom Layout Engine", () => {
       return fakeWorker as unknown as Worker;
     });
 
-    expect(seenUrl).toBe(workerUrl);
+    expect(seenUrl).toContain("elk-worker.min.js");
     expect(posted[0]?.cmd).toBe("register");
     expect(posted[0]?.algorithms).toEqual(["layered"]);
 
@@ -125,26 +84,5 @@ describe("ELK Semantic-Zoom Layout Engine", () => {
 
     elk.terminateWorker();
     expect(terminated).toBe(true);
-  });
-
-  it("regression: DAG-filtered ego star keeps callers strictly left and callees strictly right", async () => {
-    const nodes: VisualNode[] = [
-      { id: "walk", label: "walk", subtitle: "extract.rs:290", kind: "method", isCenter: true },
-      { id: "parse_source_file", label: "parse_source_file", subtitle: "Calls this", kind: "function" },
-      { id: "walk_children", label: "walk_children", subtitle: "Calls & called by this", kind: "method" },
-      { id: "try_extract_call", label: "try_extract_call", subtitle: "Called by this", kind: "method" },
-    ];
-    // Only DAG-oriented edges (incoming -> center -> outgoing/bidirectional) are passed to ELK.
-    const edges: VisualEdge[] = [
-      { id: "e1", source: "parse_source_file", target: "walk", label: "calls" },
-      { id: "e2", source: "walk", target: "walk_children", label: "calls" },
-      { id: "e3", source: "walk", target: "try_extract_call", label: "calls" },
-    ];
-    const res = await layoutSemanticSlice(nodes, edges, "RIGHT");
-    const byId = new Map(res.nodes.map((n) => [n.id, n]));
-    const center = byId.get("walk")!;
-    expect(byId.get("parse_source_file")!.x).toBeLessThan(center.x);
-    expect(byId.get("walk_children")!.x).toBeGreaterThan(center.x);
-    expect(byId.get("try_extract_call")!.x).toBeGreaterThan(center.x);
   });
 });

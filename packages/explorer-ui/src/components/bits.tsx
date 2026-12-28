@@ -1,21 +1,36 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { plural, useApp, type View } from "../shell";
-import { kindLabel, suggestions, type ModelNode } from "../model";
+import { HttpError, messageOf, ServerDown } from "../api";
+import { unresolvedConclusion } from "../conclusions";
+import { plural, useApp, type Load, type View } from "../shell";
+import { groupOf, kindLabel, suggestions, type Group, type ModelNode } from "../model";
 import { Icon, Mark, type IconName } from "./Icon";
 
-export function SymbolRow({ node, note, noteTone, onClick }: { node: ModelNode; note?: ReactNode; noteTone?: "action" | "warn"; onClick?: () => void }) {
-  const { select } = useApp();
-  const fullTip = `${node.name}${node.file ? ` — ${node.file}:${node.line}` : ""}`;
+interface RowNote {
+  note?: ReactNode;
+  noteTone?: "action" | "warn";
+  /** Has a line of its own, because it can be as long as a name. */
+  via?: string;
+}
+
+/** A row that opens something of the graph. */
+export function Row({ group, title, sub, tip, note, noteTone, via, onClick }: RowNote & { group: Group; title: string; sub?: string; tip?: string; onClick: () => void }) {
   return (
-    <button type="button" className="row" title={fullTip} onClick={onClick ?? (() => select(node.id))}>
-      <Mark group={node.group} />
+    <button type="button" className="row" title={tip} onClick={onClick}>
+      <Mark group={group} />
       <span className="row-main">
-        <span className="row-title">{node.name}</span>
-        <span className="row-sub">{node.file ? `${node.file}:${node.line}` : kindLabel(node.kind)}</span>
+        <span className="row-title">{title}</span>
+        {sub !== undefined && <span className="row-sub">{sub}</span>}
+        {via !== undefined && <span className="row-via">via {via}</span>}
       </span>
       {note !== undefined && <span className={noteTone ? `row-note ${noteTone}` : "row-note"}>{note}</span>}
     </button>
   );
+}
+
+export function SymbolRow({ node, onClick, ...notes }: RowNote & { node: ModelNode; onClick?: () => void }) {
+  const { select } = useApp();
+  const at = node.file && `${node.file}:${node.line}`;
+  return <Row group={node.group} title={node.name} sub={at || kindLabel(node.kind)} tip={at ? `${node.name} — ${at}` : node.name} onClick={onClick ?? (() => select(node.id))} {...notes} />;
 }
 
 /** Shows the first few rows and says exactly how many more there are. */
@@ -74,6 +89,11 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
   );
 }
 
+/** A view's one-sentence answer, from `conclusions.ts`. Names arrive in backticks. */
+export function Conclusion({ as: Tag = "p", text }: { as?: "h1" | "h2" | "p"; text: string }) {
+  return <Tag className="conclusion">{text.split("`").map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</Tag>;
+}
+
 export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
@@ -96,7 +116,7 @@ export function Command({ text }: { text: string }) {
   );
 }
 
-const PICK: Partial<Record<View, { title: string; body: string }>> = {
+export const PICK: Partial<Record<View, { title: string; body: string }>> = {
   links: { title: "Choose a symbol to see its links", body: "You’ll see what it calls, what calls it, and the tables, routes and tests it touches." },
   flow: { title: "Choose where the flow starts", body: "Pick a button, a route or a function, and follow what runs, step by step." },
   impact: { title: "Choose what you plan to change", body: "You’ll see everything that depends on it, and which tests to run." },
@@ -104,14 +124,14 @@ const PICK: Partial<Record<View, { title: string; body: string }>> = {
 
 /** Symbol views are never dead ends: with nothing selected they offer real starting points. */
 export function PickSymbol({ view }: { view: View }) {
-  const { model, go } = useApp();
+  const { model, go, find } = useApp();
   const pick = PICK[view]!;
   const list = suggestions(model);
   return (
     <div className="pick">
       <h2>{pick.title}</h2>
       <p>{pick.body}</p>
-      <button type="button" className="btn primary" onClick={() => dispatchEvent(new CustomEvent("codegraph:find"))}>
+      <button type="button" className="btn primary" onClick={() => find(view)}>
         Find a symbol <kbd>⌘K</kbd>
       </button>
       {list.length > 0 && (
@@ -128,16 +148,38 @@ export function PickSymbol({ view }: { view: View }) {
   );
 }
 
-export function Problem({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function Problem({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const isDown = error instanceof ServerDown;
   return (
-    <Empty icon="warn" title="This view didn’t load">
-      <p>{message}</p>
-      {onRetry && (
-        <button type="button" className="btn" onClick={onRetry}>
-          Try again
-        </button>
-      )}
+    <Empty icon="warn" title={isDown ? "Can’t reach The Cartographer’s server" : "This view didn’t load"}>
+      <p>{messageOf(error)}{isDown && " Start it in your repository, and this page loads again by itself."}</p>
+      {isDown && <div className="command"><code>the-cartographer serve</code></div>}
+      <button type="button" className="btn" onClick={onRetry}>Try again</button>
     </Empty>
+  );
+}
+
+/** Why a view of one symbol has nothing to show, with the symbols that may be meant. */
+export function NoSymbol({ failed: { error, retry } }: { failed: Extract<Load<unknown>, { state: "error" }> }) {
+  const { go } = useApp();
+  const unresolved = error instanceof HttpError ? error.unresolved : undefined;
+  if (!unresolved) return <Problem error={error} onRetry={retry} />;
+  const { candidates, candidates_total: total } = unresolved;
+  return (
+    <div className="pick">
+      <h2>{unresolved.status === "ambiguous" ? "More than one symbol matches" : "This symbol isn’t in the graph"}</h2>
+      <Conclusion text={unresolvedConclusion(unresolved)} />
+      {candidates.length > 0 && (
+        <>
+          <h3>{total > candidates.length ? `The closest ${candidates.length} of ${total}` : "Did you mean"}</h3>
+          <div className="rows">
+            {candidates.map((c) => (
+              <Row key={c.id} group={groupOf(c.kind)} title={c.name} sub={c.location} tip={c.id} onClick={() => go({ id: c.id })} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

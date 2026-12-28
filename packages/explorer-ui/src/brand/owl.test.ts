@@ -7,7 +7,7 @@ import { ART } from "./owlArt";
 
 const read = (path: string) =>
   readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const master = (theme: string) => read(`assets/brand/codegraph-${theme}.svg`);
+const master = (theme: string) => read(`assets/brand/cartographer-${theme}.svg`);
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const parts = (d: string) => d.split(/(?=M)/).filter(Boolean);
 

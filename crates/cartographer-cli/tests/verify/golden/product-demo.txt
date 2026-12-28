@@ -1,0 +1,73 @@
+# nodes: 24
+design_component Figma: CheckoutPage (Checkout (12:34)) (web/CheckoutPage.figma.tsx:4)
+event order.created (api/orders.ts:5)
+feature Express Checkout (.cartographer/product.yaml:1)
+feature_flag express_checkout (web/CheckoutPage.tsx:9)
+file CheckoutPage.figma.tsx (web/CheckoutPage.figma.tsx:1)
+file CheckoutPage.tsx (web/CheckoutPage.tsx:1)
+file checkout.spec.ts (tests/checkout.spec.ts:1)
+file orders.ts (api/orders.ts:1)
+function CheckoutPage (web/CheckoutPage.tsx:8)
+function handlePay (web/CheckoutPage.tsx:4)
+function registerOrderRoutes (api/orders.ts:9)
+function saveOrderRecord (api/orders.ts:2)
+prototype Checkout Framer Prototype (.cartographer/product.yaml:1)
+prototype Express Checkout Claude Artifact (prototypes/checkout.artifact.html:1)
+prototype Figma: Checkout (8:12) (web/CheckoutPage.tsx:2)
+prototype Framer: pay (web/CheckoutPage.tsx:1)
+requirement Checkout RFC-007 (docs/rfcs/checkout.md:1)
+route POST /api/orders (api/orders.ts:10)
+table inventory (api/orders.ts:3)
+table orders (api/orders.ts:4)
+test testExpressCheckoutE2e (tests/checkout.spec.ts:1)
+ticket LARK-88 (api/orders.ts:1)
+ui_element Pay Now (web/CheckoutPage.tsx:13)
+ui_surface CheckoutPage (web/CheckoutPage.tsx:1)
+
+# edges: 37
+CALLS function::api/orders.ts::registerOrderRoutes -> function::api/orders.ts::saveOrderRecord AST_EXTRACTED 0.95
+CALLS function::web/CheckoutPage.tsx::CheckoutPage -> function::web/CheckoutPage.tsx::handlePay AST_EXTRACTED 0.95
+CALLS_ROUTE function::web/CheckoutPage.tsx::handlePay -> route::POST /api/orders FRAMEWORK_RULE 0.90
+DESIGNED_IN feature::checkout-express -> proto::framer::Checkout_Framer_Prototype PRODUCT_MANIFEST 1.00
+DESIGNED_IN ui_el::web/CheckoutPage.tsx::pay-now-btn@L13 -> proto::claude_artifact::prototypes/checkout.artifact.html DESIGN_SYNC 0.95
+DESIGNED_IN ui_surface::web/CheckoutPage.tsx -> design_comp::figma::PaidShop12:12:34 DESIGN_SYNC 1.00
+DESIGNED_IN ui_surface::web/CheckoutPage.tsx -> proto::figma::FreeShop99:8:12 DESIGN_SYNC 0.90
+DESIGNED_IN ui_surface::web/CheckoutPage.tsx -> proto::framer::checkout-demo_framer_website_pay DESIGN_SYNC 0.90
+EXPOSES_ROUTE function::api/orders.ts::registerOrderRoutes -> route::POST /api/orders FRAMEWORK_RULE 0.95
+GATED_BY feature::checkout-express -> flag::express_checkout PRODUCT_MANIFEST 1.00
+GATED_BY function::web/CheckoutPage.tsx::CheckoutPage -> flag::express_checkout UI_EXTRACTED 0.95
+IMPLEMENTS_FEATURE event::order.created -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE file::api/orders.ts -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE file::web/CheckoutPage.tsx -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE flag::express_checkout -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE function::api/orders.ts::registerOrderRoutes -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE function::api/orders.ts::saveOrderRecord -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE function::web/CheckoutPage.tsx::CheckoutPage -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE function::web/CheckoutPage.tsx::handlePay -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE proto::figma::FreeShop99:8:12 -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE proto::framer::checkout-demo_framer_website_pay -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE route::POST /api/orders -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE table::inventory -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE table::orders -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE ticket::LARK-88 -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE ui_el::web/CheckoutPage.tsx::pay-now-btn@L13 -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPLEMENTS_FEATURE ui_surface::web/CheckoutPage.tsx -> feature::checkout-express PRODUCT_MANIFEST 1.00
+IMPORTS file::web/CheckoutPage.figma.tsx -> file::web/CheckoutPage.tsx AST_EXTRACTED 0.95
+PUBLISHES_EVENT function::api/orders.ts::saveOrderRecord -> event::order.created FRAMEWORK_RULE 0.90
+READS_TABLE function::api/orders.ts::saveOrderRecord -> table::inventory FRAMEWORK_RULE 0.92
+SPECIFIED_BY feature::checkout-express -> req::Checkout_RFC_007 PRODUCT_MANIFEST 1.00
+TRACKED_BY feature::checkout-express -> ticket::LARK-88 PRODUCT_MANIFEST 1.00
+TRACKED_BY function::api/orders.ts::saveOrderRecord -> ticket::LARK-88 TICKET_SYNC 0.92
+TRIGGERS ui_el::web/CheckoutPage.tsx::pay-now-btn@L13 -> function::web/CheckoutPage.tsx::handlePay UI_EXTRACTED 0.95
+USES ui_surface::web/CheckoutPage.tsx -> file::web/CheckoutPage.tsx UI_EXTRACTED 1.00
+VERIFIED_BY_E2E test::tests/checkout.spec.ts::testExpressCheckoutE2e -> ui_el::web/CheckoutPage.tsx::pay-now-btn@L13 UI_EXTRACTED 0.95
+WRITES_TABLE function::api/orders.ts::saveOrderRecord -> table::orders FRAMEWORK_RULE 0.92
+
+# unresolved calls: 7
+external_module click <- test::tests/checkout.spec.ts::testExpressCheckoutE2e
+external_module connect <- file::web/CheckoutPage.figma.tsx
+external_module getByTestId <- test::tests/checkout.spec.ts::testExpressCheckoutE2e
+external_module post <- function::api/orders.ts::registerOrderRoutes
+external_module post <- function::web/CheckoutPage.tsx::handlePay
+external_module publish <- function::api/orders.ts::saveOrderRecord
+external_module useFeatureFlag <- function::web/CheckoutPage.tsx::CheckoutPage

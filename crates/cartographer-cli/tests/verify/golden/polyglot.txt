@@ -1,0 +1,199 @@
+# nodes: 103
+class BaseRenderer (cpp/include/renderer.hpp:6)
+class BaseRepository (python/app/repo.py:1)
+class CanvasRenderer (cpp/include/renderer.hpp:12)
+class CheckoutService (ts/src/checkout.ts:3)
+class FulfillmentHandler (csharp/src/FulfillmentHandler.cs:4)
+class FulfillmentHandlerTests (csharp/tests/FulfillmentHandlerTests.cs:5)
+class InvoiceBuilder (js/src/invoice.js:3)
+class Logger (js/src/utils.js:5)
+class StripeGateway (ts/src/models.ts:10)
+class UsTaxCalculator (java/src/UsTaxCalculator.java:5)
+class UsTaxCalculatorTest (java/tests/UsTaxCalculatorTest.java:3)
+class UserRepository (python/app/repo.py:8)
+class WarehouseStockService (csharp/src/StockService.cs:6)
+file FulfillmentHandler.cs (csharp/src/FulfillmentHandler.cs:1)
+file FulfillmentHandlerTests.cs (csharp/tests/FulfillmentHandlerTests.cs:1)
+file StockService.cs (csharp/src/StockService.cs:1)
+file TaxCalculator.java (java/src/TaxCalculator.java:1)
+file UsTaxCalculator.java (java/src/UsTaxCalculator.java:1)
+file UsTaxCalculatorTest.java (java/tests/UsTaxCalculatorTest.java:1)
+file auth.py (python/app/auth.py:1)
+file cache.go (go/store/cache.go:1)
+file checkout.test.ts (ts/tests/checkout.test.ts:1)
+file checkout.ts (ts/src/checkout.ts:1)
+file invoice.js (js/src/invoice.js:1)
+file invoice.test.js (js/tests/invoice.test.js:1)
+file math_ops.c (c/src/math_ops.c:1)
+file math_ops.h (c/include/math_ops.h:1)
+file models.ts (ts/src/models.ts:1)
+file pipeline.R (r/R/pipeline.R:1)
+file ranker.rs (rust/src/ranker.rs:1)
+file renderer.cpp (cpp/src/renderer.cpp:1)
+file renderer.hpp (cpp/include/renderer.hpp:1)
+file repo.py (python/app/repo.py:1)
+file scorer.rs (rust/src/scorer.rs:1)
+file session.go (go/service/session.go:1)
+file session_test.go (go/service/session_test.go:1)
+file stats.R (r/R/stats.R:1)
+file test_auth.py (python/tests/test_auth.py:1)
+file test_math_ops.c (c/tests/test_math_ops.c:1)
+file test_pipeline.R (r/tests/test_pipeline.R:1)
+file test_renderer.cpp (cpp/tests/test_renderer.cpp:1)
+file utils.js (js/src/utils.js:1)
+function LookupSession (go/service/session.go:5)
+function authenticate_user (python/app/auth.py:4)
+function compute_energy (c/src/math_ops.c:7)
+function compute_mean (r/R/stats.R:9)
+function evaluate_rank (rust/src/ranker.rs:3)
+function formatCurrency (js/src/utils.js:1)
+function get_user_endpoint (python/app/auth.py:12)
+function normalize_vector (r/R/stats.R:1)
+function registerRoutes (ts/src/checkout.ts:22)
+function run_pipeline (r/R/pipeline.R:3)
+function validateOrder (ts/src/checkout.ts:18)
+function vec2_dot (c/src/math_ops.c:3)
+interface Cache (go/store/cache.go:3)
+interface IStockService (csharp/src/StockService.cs:2)
+interface Order (ts/src/models.ts:1)
+interface PaymentGateway (ts/src/models.ts:6)
+interface TaxCalculator (java/src/TaxCalculator.java:3)
+method BaseRenderer (cpp/include/renderer.hpp:8)
+method Fulfill (csharp/src/FulfillmentHandler.cs:11)
+method FulfillmentHandler (csharp/src/FulfillmentHandler.cs:7)
+method Get (go/store/cache.go:11)
+method Reserve (csharp/src/StockService.cs:3)
+method Reserve (csharp/src/StockService.cs:7)
+method charge (ts/src/models.ts:11)
+method computeTax (java/src/TaxCalculator.java:4)
+method computeTax (java/src/UsTaxCalculator.java:6)
+method constructor (js/src/invoice.js:4)
+method constructor (ts/src/checkout.ts:6)
+method fetch_one (python/app/repo.py:4)
+method get_user (python/app/repo.py:11)
+method info (js/src/utils.js:6)
+method processOrder (ts/src/checkout.ts:11)
+method render (cpp/src/renderer.cpp:5)
+method renderInvoice (js/src/invoice.js:8)
+method render_frame (cpp/src/renderer.cpp:9)
+method score (rust/src/scorer.rs:2)
+method score (rust/src/scorer.rs:8)
+method totalWithTax (java/src/UsTaxCalculator.java:11)
+module Acme.Inventory (csharp/src/StockService.cs:1)
+module Acme.Orders (csharp/src/FulfillmentHandler.cs:3)
+module Acme.Tests (csharp/tests/FulfillmentHandlerTests.cs:4)
+module engine (cpp/include/renderer.hpp:4)
+module engine (cpp/src/renderer.cpp:3)
+module tests (rust/src/ranker.rs:9)
+route GET /api/users/{user_id} (python/app/auth.py:11)
+route POST /api/checkout (ts/src/checkout.ts:23)
+struct LengthScorer (rust/src/scorer.rs:5)
+struct MemoryCache (go/store/cache.go:7)
+struct Vec2 (c/include/math_ops.h:4)
+table users (python/app/repo.py:12)
+test TestFulfill (csharp/tests/FulfillmentHandlerTests.cs:6)
+test TestLookupSession (go/service/session_test.go:8)
+test testCheckoutFlow (ts/tests/checkout.test.ts:3)
+test testInvoiceRender (js/tests/invoice.test.js:3)
+test testTotalWithTax (java/tests/UsTaxCalculatorTest.java:4)
+test test_authenticate_user (python/tests/test_auth.py:4)
+test test_canvas_renderer (cpp/tests/test_renderer.cpp:3)
+test test_evaluate_rank (rust/src/ranker.rs:13)
+test test_run_pipeline (r/tests/test_pipeline.R:3)
+test test_vec2_dot (c/tests/test_math_ops.c:3)
+trait Scorer (rust/src/scorer.rs:1)
+
+# edges: 79
+CALLS function::c/src/math_ops.c::compute_energy -> function::c/src/math_ops.c::vec2_dot AST_EXTRACTED 0.95
+CALLS function::go/service/session.go::LookupSession -> method::go/store/cache.go::MemoryCache::Get INFERRED 0.70
+CALLS function::python/app/auth.py::authenticate_user -> class::python/app/repo.py::UserRepository AST_EXTRACTED 0.90
+CALLS function::python/app/auth.py::authenticate_user -> method::python/app/repo.py::UserRepository::get_user AST_EXTRACTED 0.90
+CALLS function::python/app/auth.py::get_user_endpoint -> function::python/app/auth.py::authenticate_user AST_EXTRACTED 0.95
+CALLS function::r/R/pipeline.R::run_pipeline -> function::r/R/stats.R::compute_mean AST_EXTRACTED 0.90
+CALLS function::r/R/pipeline.R::run_pipeline -> function::r/R/stats.R::normalize_vector AST_EXTRACTED 0.90
+CALLS function::rust/src/ranker.rs::evaluate_rank -> method::rust/src/scorer.rs::LengthScorer::score AMBIGUOUS 0.40
+CALLS function::ts/src/checkout.ts::registerRoutes -> method::ts/src/checkout.ts::CheckoutService::processOrder AST_EXTRACTED 0.95
+CALLS method::cpp/src/renderer.cpp::engine::render_frame -> method::cpp/src/renderer.cpp::engine::CanvasRenderer::render AST_EXTRACTED 0.95
+CALLS method::csharp/src/FulfillmentHandler.cs::Acme.Orders::FulfillmentHandler::Fulfill -> method::csharp/src/StockService.cs::Acme.Inventory::IStockService::Reserve AST_EXTRACTED 0.90
+CALLS method::java/src/UsTaxCalculator.java::UsTaxCalculator::totalWithTax -> method::java/src/UsTaxCalculator.java::UsTaxCalculator::computeTax AST_EXTRACTED 0.95
+CALLS method::js/src/invoice.js::InvoiceBuilder::constructor -> class::js/src/utils.js::Logger AST_EXTRACTED 0.90
+CALLS method::js/src/invoice.js::InvoiceBuilder::renderInvoice -> function::js/src/utils.js::formatCurrency AST_EXTRACTED 0.90
+CALLS method::js/src/invoice.js::InvoiceBuilder::renderInvoice -> method::js/src/utils.js::Logger::info AST_EXTRACTED 0.90
+CALLS method::python/app/repo.py::UserRepository::get_user -> method::python/app/repo.py::BaseRepository::fetch_one AST_EXTRACTED 0.95
+CALLS method::ts/src/checkout.ts::CheckoutService::constructor -> class::ts/src/models.ts::StripeGateway AST_EXTRACTED 0.90
+CALLS method::ts/src/checkout.ts::CheckoutService::processOrder -> function::ts/src/checkout.ts::validateOrder AST_EXTRACTED 0.95
+CALLS method::ts/src/checkout.ts::CheckoutService::processOrder -> method::ts/src/models.ts::StripeGateway::charge INFERRED 0.70
+CALLS test::c/tests/test_math_ops.c::test_vec2_dot -> function::c/src/math_ops.c::vec2_dot INFERRED 0.70
+CALLS test::cpp/tests/test_renderer.cpp::test_canvas_renderer -> method::cpp/src/renderer.cpp::engine::CanvasRenderer::render AST_EXTRACTED 0.90
+CALLS test::csharp/tests/FulfillmentHandlerTests.cs::Acme.Tests::FulfillmentHandlerTests::TestFulfill -> class::csharp/src/FulfillmentHandler.cs::Acme.Orders::FulfillmentHandler AST_EXTRACTED 0.90
+CALLS test::csharp/tests/FulfillmentHandlerTests.cs::Acme.Tests::FulfillmentHandlerTests::TestFulfill -> class::csharp/src/StockService.cs::Acme.Inventory::WarehouseStockService AST_EXTRACTED 0.90
+CALLS test::csharp/tests/FulfillmentHandlerTests.cs::Acme.Tests::FulfillmentHandlerTests::TestFulfill -> method::csharp/src/FulfillmentHandler.cs::Acme.Orders::FulfillmentHandler::Fulfill AST_EXTRACTED 0.90
+CALLS test::go/service/session_test.go::TestLookupSession -> function::go/service/session.go::LookupSession INFERRED 0.65
+CALLS test::java/tests/UsTaxCalculatorTest.java::UsTaxCalculatorTest::testTotalWithTax -> class::java/src/UsTaxCalculator.java::UsTaxCalculator INFERRED 0.60
+CALLS test::java/tests/UsTaxCalculatorTest.java::UsTaxCalculatorTest::testTotalWithTax -> method::java/src/UsTaxCalculator.java::UsTaxCalculator::totalWithTax INFERRED 0.72
+CALLS test::js/tests/invoice.test.js::testInvoiceRender -> class::js/src/invoice.js::InvoiceBuilder AST_EXTRACTED 0.90
+CALLS test::js/tests/invoice.test.js::testInvoiceRender -> method::js/src/invoice.js::InvoiceBuilder::renderInvoice AST_EXTRACTED 0.90
+CALLS test::python/tests/test_auth.py::test_authenticate_user -> function::python/app/auth.py::authenticate_user AST_EXTRACTED 0.90
+CALLS test::r/tests/test_pipeline.R::test_run_pipeline -> function::r/R/pipeline.R::run_pipeline AST_EXTRACTED 0.90
+CALLS test::rust/src/ranker.rs::tests::test_evaluate_rank -> function::rust/src/ranker.rs::evaluate_rank AST_EXTRACTED 0.95
+CALLS test::ts/tests/checkout.test.ts::testCheckoutFlow -> class::ts/src/checkout.ts::CheckoutService AST_EXTRACTED 0.90
+CALLS test::ts/tests/checkout.test.ts::testCheckoutFlow -> function::ts/src/checkout.ts::validateOrder AST_EXTRACTED 0.90
+CALLS test::ts/tests/checkout.test.ts::testCheckoutFlow -> method::ts/src/checkout.ts::CheckoutService::processOrder AST_EXTRACTED 0.90
+EXPOSES_ROUTE function::python/app/auth.py::get_user_endpoint -> route::GET /api/users/{user_id} FRAMEWORK_RULE 0.95
+EXPOSES_ROUTE function::ts/src/checkout.ts::registerRoutes -> route::POST /api/checkout FRAMEWORK_RULE 0.95
+EXTENDS class::cpp/include/renderer.hpp::engine::CanvasRenderer -> class::cpp/include/renderer.hpp::engine::BaseRenderer AST_EXTRACTED 0.95
+EXTENDS class::python/app/repo.py::UserRepository -> class::python/app/repo.py::BaseRepository AST_EXTRACTED 0.95
+IMPLEMENTS class::csharp/src/StockService.cs::Acme.Inventory::WarehouseStockService -> interface::csharp/src/StockService.cs::Acme.Inventory::IStockService AST_EXTRACTED 0.95
+IMPLEMENTS class::java/src/UsTaxCalculator.java::UsTaxCalculator -> interface::java/src/TaxCalculator.java::TaxCalculator INFERRED 0.70
+IMPLEMENTS class::ts/src/models.ts::StripeGateway -> interface::ts/src/models.ts::PaymentGateway AST_EXTRACTED 0.95
+IMPLEMENTS struct::rust/src/scorer.rs::LengthScorer -> trait::rust/src/scorer.rs::Scorer AST_EXTRACTED 0.95
+IMPORTS file::c/src/math_ops.c -> file::c/include/math_ops.h AST_EXTRACTED 0.95
+IMPORTS file::c/tests/test_math_ops.c -> file::c/include/math_ops.h AST_EXTRACTED 0.95
+IMPORTS file::cpp/src/renderer.cpp -> file::cpp/include/renderer.hpp AST_EXTRACTED 0.95
+IMPORTS file::cpp/tests/test_renderer.cpp -> file::cpp/include/renderer.hpp AST_EXTRACTED 0.95
+IMPORTS file::csharp/src/FulfillmentHandler.cs -> file::csharp/src/StockService.cs AST_EXTRACTED 0.95
+IMPORTS file::csharp/tests/FulfillmentHandlerTests.cs -> file::csharp/src/FulfillmentHandler.cs AST_EXTRACTED 0.95
+IMPORTS file::csharp/tests/FulfillmentHandlerTests.cs -> file::csharp/src/StockService.cs AST_EXTRACTED 0.95
+IMPORTS file::go/service/session.go -> file::go/store/cache.go INFERRED 0.70
+IMPORTS file::go/service/session_test.go -> file::go/store/cache.go INFERRED 0.70
+IMPORTS file::java/src/UsTaxCalculator.java -> file::java/src/TaxCalculator.java INFERRED 0.70
+IMPORTS file::js/src/invoice.js -> file::js/src/utils.js AST_EXTRACTED 0.95
+IMPORTS file::js/tests/invoice.test.js -> file::js/src/invoice.js AST_EXTRACTED 0.95
+IMPORTS file::python/app/auth.py -> file::python/app/repo.py AST_EXTRACTED 0.95
+IMPORTS file::python/tests/test_auth.py -> file::python/app/auth.py AST_EXTRACTED 0.95
+IMPORTS file::r/R/pipeline.R -> file::r/R/stats.R AST_EXTRACTED 0.95
+IMPORTS file::r/tests/test_pipeline.R -> file::r/R/pipeline.R AST_EXTRACTED 0.95
+IMPORTS file::rust/src/ranker.rs -> file::rust/src/scorer.rs AST_EXTRACTED 0.95
+IMPORTS file::ts/src/checkout.ts -> file::ts/src/models.ts AST_EXTRACTED 0.95
+IMPORTS file::ts/tests/checkout.test.ts -> file::ts/src/checkout.ts AST_EXTRACTED 0.95
+READS_TABLE method::python/app/repo.py::UserRepository::get_user -> table::users FRAMEWORK_RULE 0.92
+TESTS test::c/tests/test_math_ops.c::test_vec2_dot -> function::c/src/math_ops.c::vec2_dot INFERRED 0.70
+TESTS test::cpp/tests/test_renderer.cpp::test_canvas_renderer -> method::cpp/src/renderer.cpp::engine::CanvasRenderer::render AST_EXTRACTED 0.90
+TESTS test::csharp/tests/FulfillmentHandlerTests.cs::Acme.Tests::FulfillmentHandlerTests::TestFulfill -> class::csharp/src/FulfillmentHandler.cs::Acme.Orders::FulfillmentHandler AST_EXTRACTED 0.90
+TESTS test::csharp/tests/FulfillmentHandlerTests.cs::Acme.Tests::FulfillmentHandlerTests::TestFulfill -> class::csharp/src/StockService.cs::Acme.Inventory::WarehouseStockService AST_EXTRACTED 0.90
+TESTS test::csharp/tests/FulfillmentHandlerTests.cs::Acme.Tests::FulfillmentHandlerTests::TestFulfill -> method::csharp/src/FulfillmentHandler.cs::Acme.Orders::FulfillmentHandler::Fulfill AST_EXTRACTED 0.90
+TESTS test::go/service/session_test.go::TestLookupSession -> function::go/service/session.go::LookupSession INFERRED 0.65
+TESTS test::java/tests/UsTaxCalculatorTest.java::UsTaxCalculatorTest::testTotalWithTax -> class::java/src/UsTaxCalculator.java::UsTaxCalculator INFERRED 0.60
+TESTS test::java/tests/UsTaxCalculatorTest.java::UsTaxCalculatorTest::testTotalWithTax -> method::java/src/UsTaxCalculator.java::UsTaxCalculator::totalWithTax INFERRED 0.72
+TESTS test::js/tests/invoice.test.js::testInvoiceRender -> class::js/src/invoice.js::InvoiceBuilder AST_EXTRACTED 0.90
+TESTS test::js/tests/invoice.test.js::testInvoiceRender -> method::js/src/invoice.js::InvoiceBuilder::renderInvoice AST_EXTRACTED 0.90
+TESTS test::python/tests/test_auth.py::test_authenticate_user -> function::python/app/auth.py::authenticate_user AST_EXTRACTED 0.90
+TESTS test::r/tests/test_pipeline.R::test_run_pipeline -> function::r/R/pipeline.R::run_pipeline AST_EXTRACTED 0.90
+TESTS test::rust/src/ranker.rs::tests::test_evaluate_rank -> function::rust/src/ranker.rs::evaluate_rank AST_EXTRACTED 0.95
+TESTS test::ts/tests/checkout.test.ts::testCheckoutFlow -> class::ts/src/checkout.ts::CheckoutService AST_EXTRACTED 0.90
+TESTS test::ts/tests/checkout.test.ts::testCheckoutFlow -> function::ts/src/checkout.ts::validateOrder AST_EXTRACTED 0.90
+TESTS test::ts/tests/checkout.test.ts::testCheckoutFlow -> method::ts/src/checkout.ts::CheckoutService::processOrder AST_EXTRACTED 0.90
+
+# unresolved calls: 12
+external_module AssertionError <- test::java/tests/UsTaxCalculatorTest.java::UsTaxCalculatorTest::testTotalWithTax
+external_module IsNullOrEmpty <- method::csharp/src/StockService.cs::Acme.Inventory::WarehouseStockService::Reserve
+external_module bool <- function::python/app/auth.py::authenticate_user
+external_module c <- test::r/tests/test_pipeline.R::test_run_pipeline
+external_module get <- file::python/app/auth.py
+external_module len <- method::rust/src/scorer.rs::LengthScorer::score
+external_module mean <- function::r/R/stats.R::compute_mean
+external_module post <- function::ts/src/checkout.ts::registerRoutes
+external_module return <- function::r/R/stats.R::normalize_vector
+external_module stopifnot <- test::r/tests/test_pipeline.R::test_run_pipeline
+external_module sum <- function::r/R/stats.R::normalize_vector
+external_module toFixed <- function::js/src/utils.js::formatCurrency

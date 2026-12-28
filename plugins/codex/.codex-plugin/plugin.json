@@ -1,27 +1,27 @@
 {
-  "name": "codegraph",
-  "version": "0.2.0",
+  "name": "the-cartographer",
+  "version": "0.3.0",
   "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
   "author": {
     "name": "y-wenbin",
     "url": "https://github.com/y-wenbin"
   },
-  "homepage": "https://github.com/y-wenbin/CodeGraph",
-  "repository": "https://github.com/y-wenbin/CodeGraph",
+  "homepage": "https://github.com/y-wenbin/the-cartographer",
+  "repository": "https://github.com/y-wenbin/the-cartographer",
   "license": "MIT OR Apache-2.0",
   "keywords": ["mcp", "code-graph", "codebase", "knowledge-graph", "sqlite"],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "CodeGraph",
+    "displayName": "The Cartographer",
     "shortDescription": "Map, trace and safely change a codebase",
     "longDescription": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
     "developerName": "y-wenbin",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write"],
-    "websiteURL": "https://github.com/y-wenbin/CodeGraph",
+    "websiteURL": "https://github.com/y-wenbin/the-cartographer",
     "defaultPrompt": [
-      "Orient me in this codebase with CodeGraph",
+      "Orient me in this codebase with The Cartographer",
       "What would break if I change this function?",
       "Trace this button to the tables it writes"
     ]

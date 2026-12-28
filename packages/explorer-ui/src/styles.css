@@ -188,6 +188,9 @@ kbd { border: 1px solid var(--line); border-radius: var(--r-s); padding: 1px 5px
 .owl-socket { fill: var(--owl-socket); stroke: var(--owl-line); } .owl-eye { fill: var(--owl-eye); }
 .menu { position: absolute; top: calc(100% + 6px); left: 0; width: 340px; max-width: calc(100vw - 24px); max-height: min(560px, 80dvh); overflow: auto; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow); transform-origin: 24px 0; opacity: 0; visibility: hidden; transform: translateY(-8px) scale(0.97); transition: opacity var(--ef-t) var(--ef), transform var(--sb-t) var(--sb), visibility 0s var(--ef-t); }
 .menu[data-open] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.wordmark { font-weight: 700; } .wordmark span { font-weight: 300; }
+/* The whole name fits, unlike a long project name */
+.topbar:has(.wordmark) { grid-template-columns: minmax(max-content, 1fr) minmax(200px, 440px) minmax(0, 1fr); }
 .menu-right { left: auto; right: 0; width: 250px; transform-origin: calc(100% - 20px) 0; }
 .menu-head { padding: 6px 10px 10px; display: grid; }
 .menu-head span { color: var(--muted); font-size: var(--t-s); }
@@ -351,6 +354,7 @@ button.row:hover { background: var(--raised); }
 .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 520; min-width: 0; }
 .row-title em { font-style: normal; font-weight: 400; color: var(--muted); }
 .row-sub { color: var(--muted); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.row-via { color: var(--muted); font-size: var(--t-s); overflow-wrap: anywhere; }
 .row-note { flex: none; margin-left: auto; color: var(--muted); font-size: var(--t-s); font-variant-numeric: tabular-nums; }
 .row-note.action { color: var(--action); font-weight: 560; }
 button.row:hover .row-note.action { text-decoration: underline; text-underline-offset: 3px; }
@@ -443,6 +447,18 @@ tbody th { font-weight: 560; }
 tbody th .text-btn { font-size: inherit; display: block; }
 .gap { display: inline-flex; align-items: center; gap: 6px; color: var(--warn); }
 
+/* The subject of the sentence stands out by weight alone, so it still reads as one sentence. */
+.conclusion { max-width: 78ch; font-size: var(--t-l); font-weight: 480; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; }
+.conclusion strong { font-weight: 680; }
+/* A size container, so the player can clear the details sheet, whose height follows this box and not its own. */
+.told { position: absolute; inset: 0; display: flex; flex-direction: column; container-type: size; }
+.told > .conclusion { max-width: none; padding: 14px calc(var(--inset, 0px) + 20px) 14px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.told-main { position: relative; flex: 1; min-height: 0; }
+.questions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; align-items: start; }
+.questions .card { margin: 0; gap: 12px; }
+.questions h2 { display: flex; align-items: center; gap: 10px; }
+.questions h2 svg { flex: none; color: var(--muted); }
+
 .empty, .pick, .waiting { max-width: 520px; margin: 0 auto; padding: 32px 24px; }
 .empty { display: grid; justify-items: center; text-align: center; gap: 12px; padding-top: min(20vh, 160px); }
 /* Directly in a view, centre in the space the details panel leaves free. */
@@ -509,13 +525,13 @@ dialog::backdrop { background: var(--scrim); animation: fade var(--ed-t) var(--e
   .inspector, .map-panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 52%; animation-name: lift; }
   @keyframes lift { from { transform: translateY(105%); } }
   .split { grid-template: minmax(0, 1fr) minmax(0, 1fr) / 1fr; }
-  .stage:has(.inspector) .player { bottom: calc(52% + 16px); }
+  .stage:has(.inspector) .player { bottom: calc(52cqh + 16px); }
   .stage:has(.inspector, .map-panel) .gauge { display: none; }
   .split .side { order: 1; border-right: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 680px) {
   .app { grid: "top" var(--bar) "stage" minmax(0, 1fr) "rail" auto / minmax(0, 1fr); }
-  .topbar { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+  .topbar, .topbar:has(.wordmark) { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; } .wordmark { display: none; }
   .find { width: 38px; padding: 0 10px; } .find span, .find kbd { display: none; }
   .status { font-size: 0; margin: 0 4px; gap: 0; } .topbar-end .icon-btn:first-of-type { display: none; }
   .rail { flex-direction: row; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); }
@@ -530,6 +546,7 @@ dialog::backdrop { background: var(--scrim); animation: fade var(--ed-t) var(--e
   .gauge > :is([aria-label^="Zoom"]), .zoomer > :not(:last-child) { display: none; }
   .view:has(.player) .zoomer { left: auto; right: 14px; }
   .stage:has(.inspector) :is(.zoomer, .lane span) { display: none; }
+  .told > .conclusion { padding: 10px 16px; font-size: var(--t-m); }
   .split { grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
   .board-note { right: 14px; }
   .page { padding: 20px 16px 32px; }
@@ -540,6 +557,9 @@ dialog::backdrop { background: var(--scrim); animation: fade var(--ed-t) var(--e
   .header-tools { flex-wrap: wrap; }
   .cycle { grid-template-columns: 56px minmax(0, 1fr); } .cycle .btn { grid-column: 2; justify-self: start; }
 }
+
+/* Nine labels no longer fit side by side; the icons keep their accessible names. */
+@media (max-width: 374px) { .rail button { font-size: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

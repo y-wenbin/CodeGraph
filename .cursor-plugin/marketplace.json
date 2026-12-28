@@ -1,5 +1,5 @@
 {
-  "name": "y-wenbin-codegraph",
+  "name": "y-wenbin-the-cartographer",
   "owner": {
     "name": "y-wenbin"
   },
@@ -8,7 +8,7 @@
   },
   "plugins": [
     {
-      "name": "codegraph",
+      "name": "the-cartographer",
       "source": "plugins/cursor",
       "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools."
     }

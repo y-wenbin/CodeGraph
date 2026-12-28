@@ -33,8 +33,10 @@ jobs:
         run: python3 scripts/sync_harness_manifests.py --check
         shell: bash
 
-      - name: Test npm CLI launcher
-        run: npm --prefix packages/npm-cli test
+      - name: Test npm CLI launcher, and the package under the old name
+        run: |
+          npm --prefix packages/npm-cli test
+          npm --prefix packages/npm-cli-legacy test
         shell: bash
 
       - name: Build & test Explorer UI (embeds into Rust binary)

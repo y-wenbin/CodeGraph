@@ -1,17 +1,19 @@
 {
-  "name": "codegraph",
-  "displayName": "CodeGraph",
-  "version": "0.2.0",
+  "name": "the-cartographer",
+  "displayName": "The Cartographer",
+  "version": "0.3.0",
   "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
   "author": {
     "name": "y-wenbin",
     "url": "https://github.com/y-wenbin"
   },
-  "homepage": "https://github.com/y-wenbin/CodeGraph",
-  "repository": "https://github.com/y-wenbin/CodeGraph",
+  "homepage": "https://github.com/y-wenbin/the-cartographer",
+  "repository": "https://github.com/y-wenbin/the-cartographer",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["mcp", "code-graph", "codebase", "knowledge-graph", "sqlite"],
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Orient me in this codebase using CodeGraph capabilities and arch_map",
+    "Orient me in this codebase using The Cartographer capabilities and arch_map",
     "Run impact_analysis and build a safe edit context_pack for our core service",
     "Trace end-to-end UX flows, linked prototypes, and design drift in this project"
   ]

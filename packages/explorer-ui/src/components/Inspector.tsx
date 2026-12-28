@@ -1,8 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, messageOf, ServerDown } from "../api";
 import { isInferred, kindLabel, provenanceLabel, verb, type ModelNode } from "../model";
 import { plural, useApp, useLoad, VIEWS } from "../shell";
-import type { AgentConcept, AgentLink, Annotation, NodeKnowledgeView, NodeProductContext, ProductRef } from "../types";
+import type { AgentNote, Annotation, NodeKnowledgeView, NodeProductContext, ProductRef } from "../types";
 import { Rows, SymbolRow, Tabs } from "./bits";
 import { Icon, Mark } from "./Icon";
 
@@ -12,7 +12,7 @@ export function Inspector({ node, onClose }: { node: ModelNode; onClose: () => v
   const { model, route, go, copy, revision } = useApp();
   const [tab, setTab] = useState<Tab>("about");
   const body = useRef<HTMLDivElement>(null);
-  const detail = useLoad(`${node.id}@${revision}`, () => api.ego(node.id, 1));
+  const detail = useLoad(`${node.id}@${revision}`, () => api.ego(node.id));
   const ego = detail.state === "ready" && detail.data.center.id === node.id ? detail.data : null;
   const notes = ego?.annotations ?? [];
   const product = ego?.product_context ?? null;
@@ -44,7 +44,6 @@ export function Inspector({ node, onClose }: { node: ModelNode; onClose: () => v
 
   const hasSource = node.file !== "" && !node.file.startsWith(".");
   const center = ego?.center;
-  const summary = center?.docstring || "";
 
   return (
     <aside className="inspector" aria-label={`${node.name} details`}>
@@ -82,12 +81,12 @@ export function Inspector({ node, onClose }: { node: ModelNode; onClose: () => v
       <div className="inspector-body" ref={body} key={`${node.id}/${tab}`} role="tabpanel">
         {tab === "about" && (
           <>
-            {summary && <p>{summary}</p>}
+            {center?.docstring && <p>{center.docstring}</p>}
             {center?.signature && <pre className="signature">{center.signature}</pre>}
             <dl className="facts">
               <div><dt>Depends on it</dt><dd>{node.fanIn}</dd></div>
               <div><dt>It depends on</dt><dd>{node.fanOut}</dd></div>
-              <div><dt>Tests</dt><dd className={node.tests === 0 && node.group === "code" ? "warn" : ""}>{node.tests}</dd></div>
+              <div><dt>Direct tests</dt><dd>{node.tests}</dd></div>
             </dl>
             {node.hub && <p className="callout">A shared utility that much of the code calls. Its links are left out of clustering so they don’t pull unrelated code together.</p>}
             {relations.map(([name, list]) => (
@@ -100,7 +99,7 @@ export function Inspector({ node, onClose }: { node: ModelNode; onClose: () => v
             <section>
               <h3>Hand this to your coding agent</h3>
               <p className="quiet">Copies a command that returns its callers, tests and notes in about 1,500 tokens.</p>
-              <button type="button" className="btn small" onClick={() => copy(`codegraph context ${JSON.stringify(node.id)} --intent edit --budget 1500`, "Agent command")}><Icon name="copy" size={15} /> Copy agent command</button>
+              <button type="button" className="btn small" onClick={() => copy(`the-cartographer context ${JSON.stringify(node.id)} --intent edit --budget 1500`, "Agent command")}><Icon name="copy" size={15} /> Copy agent command</button>
             </section>
           </>
         )}
@@ -116,7 +115,7 @@ function Code({ node, end }: { node: ModelNode; end?: number }) {
   const { revision, copy } = useApp();
   const last = end ?? node.line + node.loc - 1;
   const load = useLoad(`${node.file}@${node.line}@${last}@${revision}`, () => api.fileSlice(node.file, Math.max(1, node.line - 4), last + 6));
-  if (load.state === "error") return <p className="quiet">Couldn’t open {node.file}. It may have moved since the last index.</p>;
+  if (load.state === "error") return <p className="quiet">{load.error instanceof ServerDown ? load.error.message : `Couldn’t open ${node.file}. It may have moved since the last index.`}</p>;
   if (load.state === "loading") return null;
   const own = load.data.lines.filter((l) => l.num >= node.line && l.num <= last);
   return (
@@ -137,6 +136,26 @@ const NOTE_KINDS = [
   { id: "adr", name: "Decision" },
 ];
 
+function AgentCard({ note, title, busy, onReview, children }: { note: AgentNote; title: string; busy: boolean; onReview: (action: "approve" | "dismiss") => void; children: ReactNode }) {
+  const reasons = [["Why", note.why], ["Rejected", note.rejected], ["If broken", note.if_broken], ["Source", note.source]];
+  return (
+    <article className={`note agent-card ${note.stale ? "stale" : note.approved ? "approved" : ""}`}>
+      <div className="agent-card-head">
+        <strong>{title}</strong>
+        <span className={`chip ${note.stale ? "warn" : note.approved ? "good" : ""}`}>{note.stale ? "Stale" : note.approved ? "Approved" : "Agent"}</span>
+      </div>
+      {note.stale && <p className="warn">{note.stale_reason ? `Out of date: ${note.stale_reason}` : "Out of date: the code changed after this was written"}</p>}
+      {children}
+      {reasons.map(([label, text]) => text && <p key={label}><span className="quiet">{label}:</span> {text}</p>)}
+      <footer>{note.source_file}:{note.line} · <code>{note.verified_commit}</code></footer>
+      <div className="card-actions">
+        {!note.approved && <button type="button" className="btn small primary" disabled={busy} onClick={() => onReview("approve")}>Approve</button>}
+        <button type="button" className="btn small" disabled={busy} onClick={() => onReview("dismiss")}>Dismiss</button>
+      </div>
+    </article>
+  );
+}
+
 function Notes({ node, notes, knowledge }: { node: ModelNode; notes: Annotation[]; knowledge: NodeKnowledgeView | null }) {
   const { toast } = useApp();
   const [text, setText] = useState("");
@@ -144,8 +163,8 @@ function Notes({ node, notes, knowledge }: { node: ModelNode; notes: Annotation[
   const [busy, setBusy] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const field = useId();
-  const concepts: AgentConcept[] = knowledge?.concepts ?? [];
-  const links: AgentLink[] = knowledge?.links ?? [];
+  const concepts = knowledge?.concepts ?? [];
+  const links = knowledge?.links ?? [];
 
   const review = async (item_type: "concept" | "link", id: string, action: "approve" | "dismiss") => {
     setReviewingId(id);
@@ -153,7 +172,7 @@ function Notes({ node, notes, knowledge }: { node: ModelNode; notes: Annotation[
       await api.reviewKnowledge({ item_type, id, action });
       toast(action === "approve" ? "Approved agent knowledge" : "Dismissed agent knowledge");
     } catch (err) {
-      toast(`Review failed: ${err instanceof Error ? err.message : err}`, "bad");
+      toast(`Review failed: ${messageOf(err)}`, "bad");
     } finally {
       setReviewingId(null);
     }
@@ -165,52 +184,14 @@ function Notes({ node, notes, knowledge }: { node: ModelNode; notes: Annotation[
         <section className="agent-section">
           <h3>Agent knowledge <span className="count">{concepts.length + links.length}</span></h3>
           {concepts.map((c) => (
-            <article key={c.id} className={`note agent-card ${c.stale ? "stale" : c.approved ? "approved" : ""}`}>
-              <div className="agent-card-head">
-                <strong>{c.name}</strong>
-                <span className={`chip ${c.stale ? "warn" : c.approved ? "good" : ""}`}>
-                  {c.stale ? "Stale" : c.approved ? "Approved" : "Agent"}
-                </span>
-              </div>
+            <AgentCard key={c.id} note={c} title={c.name} busy={reviewingId === c.id} onReview={(action) => review("concept", c.id, action)}>
               <p>{c.summary}</p>
-              {c.rationale && <p className="quiet">{c.rationale}</p>}
-              {c.stale && c.stale_reason && <p className="quiet warn">{c.stale_reason}</p>}
-              <footer>{c.source_file}:{c.line} · <code>{c.verified_commit}</code></footer>
-              <div className="card-actions">
-                {!c.approved && (
-                  <button type="button" className="btn small primary" disabled={reviewingId === c.id} onClick={() => review("concept", c.id, "approve")}>
-                    Approve
-                  </button>
-                )}
-                <button type="button" className="btn small" disabled={reviewingId === c.id} onClick={() => review("concept", c.id, "dismiss")}>
-                  Dismiss
-                </button>
-              </div>
-            </article>
+            </AgentCard>
           ))}
           {links.map((l) => (
-            <article key={l.id} className={`note agent-card ${l.stale ? "stale" : l.approved ? "approved" : ""}`}>
-              <div className="agent-card-head">
-                <strong>{l.kind.toLowerCase().replace(/_/g, " ")}</strong>
-                <span className={`chip ${l.stale ? "warn" : l.approved ? "good" : ""}`}>
-                  {l.stale ? "Stale" : l.approved ? "Approved" : "Agent"}
-                </span>
-              </div>
+            <AgentCard key={l.id} note={l} title={l.kind.toLowerCase().replace(/_/g, " ")} busy={reviewingId === l.id} onReview={(action) => review("link", l.id, action)}>
               <p className="quiet mono">{l.src_id} → {l.dst_id}</p>
-              {l.rationale && <p>{l.rationale}</p>}
-              {l.stale && l.stale_reason && <p className="quiet warn">{l.stale_reason}</p>}
-              <footer>{l.source_file}:{l.line} · <code>{l.verified_commit}</code></footer>
-              <div className="card-actions">
-                {!l.approved && (
-                  <button type="button" className="btn small primary" disabled={reviewingId === l.id} onClick={() => review("link", l.id, "approve")}>
-                    Approve
-                  </button>
-                )}
-                <button type="button" className="btn small" disabled={reviewingId === l.id} onClick={() => review("link", l.id, "dismiss")}>
-                  Dismiss
-                </button>
-              </div>
-            </article>
+            </AgentCard>
           ))}
         </section>
       )}
@@ -235,7 +216,7 @@ function Notes({ node, notes, knowledge }: { node: ModelNode; notes: Annotation[
             setText("");
             toast("Note pinned");
           } catch (err) {
-            toast(`Note not saved: ${err instanceof Error ? err.message : err}`, "bad");
+            toast(`Note not saved: ${messageOf(err)}`, "bad");
           } finally {
             setBusy(false);
           }
@@ -247,7 +228,7 @@ function Notes({ node, notes, knowledge }: { node: ModelNode; notes: Annotation[
         <label htmlFor={field}>Your note</label>
         <textarea id={field} rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Always check the idempotency key before inserting." />
         <button type="submit" className="btn primary" disabled={!text.trim() || busy}>Pin note</button>
-        <p className="quiet">Saved to .codegraph/annotations.yaml. Commit it, and agents read it too.</p>
+        <p className="quiet">Saved to annotations.yaml in the project folder. Commit it, and agents read it too.</p>
       </form>
     </>
   );
@@ -303,7 +284,7 @@ function Connect({ node, product }: { node: ModelNode; product: NodeProductConte
             setForm({ feature: "", ticket: "", design: "" });
             toast(`Connected to ${name}`);
           } catch (err) {
-            toast(`Not connected: ${err instanceof Error ? err.message : err}`, "bad");
+            toast(`Not connected: ${messageOf(err)}`, "bad");
           } finally {
             setBusy(false);
           }
@@ -315,7 +296,7 @@ function Connect({ node, product }: { node: ModelNode; product: NodeProductConte
         {input("ticket", "Ticket, if there is one", "ENG-142")}
         {input("design", "Design link, if there is one", "https://figma.com/design/…", { type: "url" })}
         <button type="submit" className="btn primary" disabled={!form.feature.trim() || busy}>Connect</button>
-        <p className="quiet">Saved to .codegraph/product.yaml.</p>
+        <p className="quiet">Saved to product.yaml in the project folder.</p>
       </form>
     </>
   );
