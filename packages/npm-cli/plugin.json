@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "the-cartographer",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "The free, agnostic and local knowledge graph for you and your agents: blast radius, UX-to-database tracing, and always-fresh MCP tools.",
   "author": {
     "name": "y-wenbin",

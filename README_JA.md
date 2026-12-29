@@ -41,8 +41,6 @@
 
 https://github.com/user-attachments/assets/8d01af56-5afd-419c-ac7c-a5ee01ed1927
 
-<p align="center"><a href="docs/assets/video/the-cartographer-walkthrough-ja.mp4">日本語字幕付きのフルデモ動画を見る</a></p>
-
 <br>
 
 ---

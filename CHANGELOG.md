@@ -2,7 +2,13 @@
 
 This project was called CodeGraph up to version 0.2.0. Entries for those versions keep the old name.
 
-## [0.3.0] - Unreleased
+## [0.3.1] - 2026-12-30
+
+- Added `publish-claude-branch` to the release workflow so each release automatically updates a lightweight `claude-plugin` branch for the Anthropic plugin directory.
+- Removed large local `.mp4` walkthrough videos from the repository now that the README embeds them via GitHub attachments.
+- Updated multilingual README documentation (English, Simplified Chinese, Japanese).
+
+## [0.3.0] - 2026-12-28
 
 ### CodeGraph is now The Cartographer
 The tool draws a map of a codebase and of the product, designs and tickets around it, and the new name says so. The command is `the-cartographer`, the npm package is `@y-wenbin/the-cartographer`, and the repository is `y-wenbin/the-cartographer`. [Migrating from CodeGraph](docs/migrating-from-codegraph.md) lists every old and new name.

@@ -252,3 +252,50 @@ jobs:
           mcp-publisher login github-oidc
           mcp-publisher publish --skip-existing
         shell: bash
+
+  publish-claude-branch:
+    name: Update Anthropic Plugin Branch
+    needs: publish-npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Stage plugins/claude contents
+        run: |
+          rm -rf /tmp/claude-plugin-stage
+          mkdir -p /tmp/claude-plugin-stage
+          cp -R plugins/claude/. /tmp/claude-plugin-stage/
+        shell: bash
+
+      - name: Update claude-plugin branch linearly
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin claude-plugin > /dev/null 2>&1; then
+            git fetch origin claude-plugin:claude-plugin
+            git checkout claude-plugin
+            # Remove all tracked files so deleted files don't linger
+            git rm -rfq --ignore-unmatch .
+          else
+            git checkout --orphan claude-plugin
+            git rm -rfq --ignore-unmatch .
+          fi
+
+          # Clear any untracked leftovers from main (e.g. ignored files), then copy plugin
+          git clean -fdq
+          cp -R /tmp/claude-plugin-stage/. .
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "claude-plugin branch is already up to date for $GITHUB_REF_NAME"
+            exit 0
+          fi
+
+          git commit -m "chore(claude-plugin): release $GITHUB_REF_NAME"
+          git push origin claude-plugin
+        shell: bash

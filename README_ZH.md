@@ -42,8 +42,6 @@
 
 https://github.com/user-attachments/assets/c9fe22c7-f292-4b77-9b95-7355b6362110
 
-<p align="center"><a href="docs/assets/video/the-cartographer-walkthrough-zh.mp4">观看中文字幕完整演示视</a></p>
-
 <br>
 
 ---
