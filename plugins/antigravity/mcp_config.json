@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "the-cartographer": {
+    "carto": {
       "command": "npx",
-      "args": ["-y", "@y-wenbin/the-cartographer@0.3.1", "mcp"]
+      "args": ["-y", "@y-wenbin/the-cartographer@0.3.2", "mcp"]
     }
   }
 }

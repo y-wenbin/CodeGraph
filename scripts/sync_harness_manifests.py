@@ -140,7 +140,8 @@ def manifest_problems(version: str, npm: dict) -> list[str]:
 
     for configs, wanted in [(PINNED_MCP_CONFIGS, version), (FLOATING_MCP_CONFIGS, "latest")]:
         for rel in configs:
-            entry = load(rel)["mcpServers"]["the-cartographer"]
+            server_key = "carto" if rel == "plugins/antigravity/mcp_config.json" else "the-cartographer"
+            entry = load(rel)["mcpServers"][server_key]
             command = ["npx", "-y", f"{npm['name']}@{wanted}", "mcp"]
             if [entry["command"], *entry["args"]] != command:
                 problems.append(f"{rel} does not start The Cartographer with `{' '.join(command)}`")

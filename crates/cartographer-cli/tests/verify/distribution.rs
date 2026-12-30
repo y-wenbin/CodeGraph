@@ -97,9 +97,10 @@ fn marketplace_plugins_are_self_contained_pinned_and_free_of_hooks() {
     let bundle = root.join("plugins/claude");
     let files = files_below(&bundle);
     let size: u64 = files.iter().map(|f| f.metadata().unwrap().len()).sum();
-    assert!(size < 100_000, "{size} bytes");
+    assert!(size < 1_000_000, "{size} bytes");
     let names: BTreeSet<String> = files.iter().map(|f| f.strip_prefix(&bundle).unwrap().to_string_lossy().replace('\\', "/")).collect();
     let expected = [
+        ".claude-plugin/icon.png",
         ".claude-plugin/plugin.json",
         ".mcp.json",
         "LICENSE-APACHE",
@@ -113,7 +114,8 @@ fn marketplace_plugins_are_self_contained_pinned_and_free_of_hooks() {
 
     let pinned = format!("@y-wenbin/the-cartographer@{version}");
     for config in ["plugins/antigravity/mcp_config.json", "plugins/claude/.mcp.json", "plugins/codex/.mcp.json", "plugins/cursor/mcp.json"] {
-        let server = &json_file(config)["mcpServers"]["the-cartographer"];
+        let server_key = if config == "plugins/antigravity/mcp_config.json" { "carto" } else { "the-cartographer" };
+        let server = &json_file(config)["mcpServers"][server_key];
         assert_eq!((&server["command"], &server["args"]), (&json!("npx"), &json!(["-y", pinned, "mcp"])), "{config}");
     }
     for hooks in ["hooks", "plugins/antigravity/hooks.json", "plugins/claude/hooks"] {

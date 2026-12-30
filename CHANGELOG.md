@@ -2,6 +2,11 @@
 
 This project was called CodeGraph up to version 0.2.0. Entries for those versions keep the old name.
 
+## [0.3.2] - 2026-12-30
+
+- Shortened the Antigravity plugin MCP server key from `the-cartographer` to `carto` so all tool names pass `agy plugin validate --strict` well within the 64-character limit.
+- Added a 1024×1024 square PNG icon (`plugins/claude/.claude-plugin/icon.png`) for the Claude plugin bundle.
+
 ## [0.3.1] - 2026-12-30
 
 - Added `publish-claude-branch` to the release workflow so each release automatically updates a lightweight `claude-plugin` branch for the Anthropic plugin directory.

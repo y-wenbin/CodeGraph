@@ -412,7 +412,7 @@ impl Setup<'_> {
         self.write(&folder.join("plugin.json"), ANTIGRAVITY_PLUGIN_JSON)?;
         self.write(&folder.join("assets/logo.svg"), LOGO_SVG)?;
         self.write(&folder.join("rules/AGENTS.md"), RULES_AGENTS)?;
-        self.write_json(&folder.join("mcp_config.json"), &mcp_servers(self.launch.mcp_server()))?;
+        self.write_json(&folder.join("mcp_config.json"), &json!({ "mcpServers": { "carto": self.launch.mcp_server() } }))?;
         self.write_skills(&folder.join("skills"))?;
         self.remove_old_antigravity_plugin(folder.parent().unwrap_or(&folder))?;
         let note = "Installed Antigravity plugin bundle (config.json untouched; enable in Customizations -> Plugins if needed).";
